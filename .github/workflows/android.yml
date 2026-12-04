@@ -36,9 +36,25 @@ jobs:
           grep -q WAKE_LOCK $M || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.WAKE_LOCK" />\n</manifest>#' $M
       - name: Sync web files
         run: npx cap sync android
-      - name: Build APK
+      - name: Make Gradle downloads more patient
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties
+          grep -q networkTimeout gradle/wrapper/gradle-wrapper.properties || echo 'networkTimeout=120000' >> gradle/wrapper/gradle-wrapper.properties
+          cat >> gradle.properties <<'EOF'
+          systemProp.org.gradle.internal.http.connectionTimeout=120000
+          systemProp.org.gradle.internal.http.socketTimeout=120000
+          systemProp.org.gradle.internal.repository.max.retries=10
+          systemProp.org.gradle.internal.repository.initial.backoff=2000
+          EOF
+      - name: Build APK (retries if the network hiccups)
+        working-directory: android
+        run: |
+          for i in 1 2 3; do
+            ./gradlew assembleDebug --no-daemon && exit 0
+            echo "Build attempt $i failed, retrying in 30s..."; sleep 30
+          done
+          exit 1
       - name: Rename
         run: cp android/app/build/outputs/apk/debug/app-debug.apk RailYatra.apk
       - uses: actions/upload-artifact@v4
