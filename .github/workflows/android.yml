@@ -18,7 +18,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # Android SDK comes preinstalled on ubuntu-latest (ANDROID_HOME is set)
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Install Capacitor
         run: npm install
       - name: Build web files
