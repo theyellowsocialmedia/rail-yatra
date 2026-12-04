@@ -1,0 +1,50 @@
+name: Build Android app (APK)
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install Capacitor
+        run: npm install
+      - name: Build web files
+        run: npm run build
+      - name: Create Android project
+        run: npx cap add android
+      - name: App icon and splash
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#142A4C' --splashBackgroundColor '#0C1A30'
+      - name: Landscape, full screen, keep screen on
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' $M
+          grep -q WAKE_LOCK $M || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.WAKE_LOCK" />\n</manifest>#' $M
+      - name: Sync web files
+        run: npx cap sync android
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Rename
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk RailYatra.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RailYatra-apk
+          path: RailYatra.apk
+      - name: Attach to release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: RailYatra.apk
