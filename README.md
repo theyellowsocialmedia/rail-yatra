@@ -1,0 +1,17 @@
+# Rail Yatra — Indian Railways simulator
+
+Drive 22 Indian trains — Vande Bharat, Rajdhani, WAP-7, WDM-3A, steam and the Kalka–Shimla toy train — between the capitals of every state. Real routes, rivers and ghats, stations with vendors and crowds, signals and loop lines, level crossings, and platform announcements in English, Hindi and the local language.
+
+## Play
+- **Web / phone:** open the GitHub Pages link (Settings → Pages once the first workflow run finishes). On a phone, use the browser's *Add to Home screen* to install it as an app; it then works offline.
+- **Android APK:** every push to `main` builds `RailYatra.apk` under *Actions → Build Android app → Artifacts*. Push a tag like `v1.0.0` to attach the APK to a GitHub Release.
+
+## Controls
+W / S or the lever: power and brake · Space: horn · D: doors · E: emergency brake · C: camera · Z: auto-drive · T: time speed · H: headlight · X: sand · R: wipers
+
+## Develop
+```bash
+npm run serve      # builds www/ and serves it on http://localhost:8080
+npm run android    # builds, syncs and opens the Android project (needs Android Studio)
+```
+Game code: `main.js` (game loop, sound, HUD), `world.js` (scenery and stations), `track.js` (route, signals), `train.js` (rolling stock), `data.js` (capitals, routes, trains), `geo.js` (map maths). Sounds in `sounds/` were made with ElevenLabs.

@@ -1,0 +1,7 @@
+{
+  "appId": "in.railyatra.game",
+  "appName": "Rail Yatra",
+  "webDir": "www",
+  "backgroundColor": "#0C1A30",
+  "android": { "allowMixedContent": false }
+}
