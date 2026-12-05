@@ -74,7 +74,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outlin
 @media(max-width:860px){#home .wrap{grid-template-columns:1fr;align-content:center;gap:24px}#home .left{justify-content:flex-end}}
 </style>
 <section id="home" class="screen">
-  <div class="pstrip"><div class="av">LP</div><div><b>Loco pilot</b><small id="homeLevel">Grade III</small></div><div style="width:1px;height:30px;background:var(--line)"></div><div><b class="cond" style="color:var(--yellow);font-size:20px" id="homeEarn">₹ 0</b><small>Earnings</small></div></div>
+  <div class="pstrip"><div class="av">LP</div><div><b>Loco pilot</b><small id="homeLevel">Grade III</small></div><div style="width:1px;height:30px;background:var(--line)"></div><div><b class="cond" style="color:var(--yellow);font-size:20px" id="homeEarn">₹ 0</b><small>Wallet</small></div></div>
   <div class="wrap">
     <div class="left">
       <div><div class="board"><span class="hi">रेल यात्रा</span><span class="en">RAIL YATRA</span><small>Indian Railways simulator</small></div></div>
@@ -83,7 +83,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outlin
     <nav class="menu" aria-label="Main menu">
       <button class="mbtn primary" data-go="plan"><b>New journey</b><span>Pick a train and a route between capitals</span></button>
       <button class="mbtn" data-go="shed"><b>Train shed</b><span>22 trains, from Vande Bharat to the Kalka–Shimla toy train</span></button>
-      <button class="mbtn" id="quickRide"><b>Quick ride</b><span>Mumbai CSMT up the Bhor Ghat to Hyderabad</span></button>
+      <button class="mbtn" id="quickRide"><b>Quick ride</b><span>Try the Vande Bharat free: Mumbai up the Bhor Ghat</span></button>
       <button class="mbtn" id="freeRoam"><b>Free roam</b><span>No destination. Choose a new line at every junction</span></button>
       <button class="mbtn" data-go="help"><b>How to drive</b><span>Controls, signals and stopping at platforms</span></button>
     </nav>
@@ -236,8 +236,11 @@ kbd{font:700 15px "Barlow Condensed";background:var(--chalk);color:var(--ink);bo
       <div class="key"><kbd>Z</kbd><span>Autopilot between stops</span></div>
       <div class="key"><kbd>T</kbd><span>Speed up time ×2, ×4</span></div>
       <div class="key"><kbd>1</kbd><kbd>4</kbd><span>Choose a line at a junction</span></div>
+      <div class="key"><kbd>V</kbd><span>Answer the vigilance check when you are tired</span></div>
       <div class="key"><kbd>Esc</kbd><span>Pause</span></div>
     </div>
+    <h2>Money and energy</h2>
+    <p>Every journey pays you for punctual, smooth stops, and fines you for speeding, red signals and missed platforms. Spend your wallet in the Train shed to buy new trains. Driving tires you: when Energy runs low, buy chai, samosa or biryani from the platform stall while the doors are open. Below 15% the vigilance alarm starts, and if you miss it the train brakes itself.</p>
     <h2>Signals</h2>
     <div class="asp">
       <div><span class="lamp" style="background:#2bd46b"></span>Green: line clear</div>
@@ -347,7 +350,7 @@ kbd{font:700 15px "Barlow Condensed";background:var(--chalk);color:var(--ink);bo
   <div class="nextb" id="hNext"><small id="hNextLab">Next stop</small><div class="nm"><b id="hNextName">—</b><span id="hNextHi"></span></div><div class="meta" id="hNextMeta"></div></div>
   <div class="route" id="hRoute"></div>
   <div class="sig" id="hSig"><div class="lamps"><i></i><i></i><i></i><i></i></div><div><small id="hSigLab">Signal</small><b id="hSigDist">—</b><em id="hSigTxt"></em></div></div>
-  <div class="tr"><div class="chipx"><b id="hClock">06:30</b><small>Time</small></div><div class="chipx"><b id="hEarn" style="color:var(--yellow)">₹ 0</b><small>Earnings</small></div><button class="chipx pe" id="hCam"><b id="hCamName">Cab</b><small>Camera, C</small></button><button class="chipx pe" id="hPause" aria-label="Pause"><b>❚❚</b><small>Esc</small></button></div>
+  <div class="tr"><div class="chipx"><b id="hClock">06:30</b><small>Time</small></div><div class="chipx"><b id="hEarn" style="color:var(--yellow)">₹ 0</b><small>Earnings</small></div><div class="chipx" id="hEnergyC"><b id="hEnergy">100%</b><small>Energy</small></div><button class="chipx pe" id="hCam"><b id="hCamName">Cab</b><small>Camera, C</small></button><button class="chipx pe" id="hPause" aria-label="Pause"><b>❚❚</b><small>Esc</small></button></div>
   <div class="condc" id="hCond"></div>
   <div class="junc pe" id="hJunc"><h3 id="hJuncT"></h3><p id="hJuncP"></p><div id="hJuncO"></div></div>
   <div class="lm" id="hLm"><small id="hLmS"></small><b id="hLmT"></b><p id="hLmX"></p></div>
@@ -355,6 +358,8 @@ kbd{font:700 15px "Barlow Condensed";background:var(--chalk);color:var(--ink);bo
   <div class="speedo" id="hSpeedo"><svg viewBox="0 0 190 190" width="190" height="190"><circle cx="95" cy="95" r="92" fill="#0C1A30" fill-opacity=".9"/><path id="arcBg" fill="none" stroke="#2C4A75" stroke-width="10" stroke-linecap="round"/><path id="arcV" fill="none" stroke="#2BB673" stroke-width="10" stroke-linecap="round"/><path id="arcL" stroke="#E23B2E" stroke-width="4" stroke-linecap="round"/></svg><div class="v" id="hSpeed">0</div><div class="u">km/h</div><div class="nl" id="hNextLim"></div></div>
   <div class="limb" id="hLim">110</div>
   <div class="prog" id="hProg"><div class="bar"></div><div class="done" id="hProgDone"></div></div>
+  <div class="food pe" id="hFood"><small>Platform stall · पिलोट के लिए</small><div class="fitems" id="hFoodI"></div></div>
+  <button class="vcd pe" id="hVcd"><b>Vigilance check</b><span>Tap here or press V within <i id="hVcdT">8</i> s</span></button>
   <div class="msg" id="hMsg"><i></i><span id="hMsgT"></span></div>
   <div class="ctrls pe">
     <button class="cb" data-k="horn">Horn<small>Space</small></button>
@@ -420,10 +425,51 @@ kbd{font:700 15px "Barlow Condensed";background:var(--chalk);color:var(--ink);bo
   .msg{bottom:auto;top:62px;font-size:13px;padding:6px 14px 6px 10px}
 }
 @media (max-height:520px) and (max-width:780px){ .dash{display:none} }
+
+/* no text selection or copy menu on long press: this is a game */
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+input,textarea{-webkit-user-select:text;user-select:text}
+img,svg{-webkit-user-drag:none}
+/* pilot energy, platform stall, vigilance */
+#hEnergyC.low b{color:var(--amber)}#hEnergyC.crit b{color:var(--red)}
+.food{position:absolute;left:20px;bottom:232px;background:rgba(12,26,48,.9);border:1px solid var(--line);border-radius:8px;padding:8px 10px 10px;display:none}
+.food.on{display:block}
+.food small{display:block;color:var(--steel);font-size:12px;margin-bottom:6px}
+.fitems{display:flex;gap:6px}
+.fbtn{background:var(--panel);border-radius:6px;padding:6px 10px;min-width:70px;min-height:44px;text-align:center;border:1px solid var(--line)}
+.fbtn b{display:block;font-family:"Barlow Condensed";font-size:17px;line-height:1.1}
+.fbtn span{font-size:12px;color:var(--yellow)}
+.fbtn em{display:block;font-style:normal;font-size:11px;color:#9fe3bf}
+.fbtn:disabled{opacity:.45}
+.vcd{position:absolute;left:50%;top:38%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:2px;background:var(--red);color:#fff;border-radius:10px;padding:14px 26px;box-shadow:0 0 0 4px rgba(226,59,46,.35);animation:vpulse .8s ease-in-out infinite alternate}
+.vcd.on{display:flex}
+.vcd b{font-family:"Barlow Condensed";font-size:26px;font-weight:800}
+.vcd span{font-size:14px}.vcd i{font-style:normal;font-weight:700}
+@keyframes vpulse{from{box-shadow:0 0 0 4px rgba(226,59,46,.35)}to{box-shadow:0 0 0 14px rgba(226,59,46,.1)}}
+/* train shed: price and lock */
+.tcard .lockp{position:absolute;right:8px;top:6px;background:rgba(12,26,48,.9);color:var(--yellow);font-family:"Barlow Condensed";font-weight:700;font-size:15px;padding:1px 8px;border-radius:10px}
+.tcard{position:relative}
+.tcard.locked .liv{filter:grayscale(.7) brightness(.7)}
+.walletline{color:var(--steel);font-size:14px}
+.walletline b{color:var(--yellow);font-family:"Barlow Condensed";font-size:18px}
+@media (max-height:520px){
+  .food{left:10px;bottom:128px;padding:5px 8px 7px}.food small{font-size:10px;margin-bottom:4px}
+  .fbtn{min-width:58px;padding:4px 6px;min-height:40px}.fbtn b{font-size:14px}.fbtn span,.fbtn em{font-size:10px}
+  .vcd{top:30%;padding:10px 18px}.vcd b{font-size:20px}
+}
+
+.card{max-height:calc(100vh - 24px);overflow-y:auto}
+@media (max-height:520px){
+  .card{width:min(760px,calc(100vw - 24px));padding:14px 18px;gap:8px}
+  .card h2{font-size:26px}.stars{font-size:24px}
+  .sum{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .sum div{padding:6px 10px}.sum b{font-size:19px}.sum small{font-size:11px}
+  .food{bottom:118px}
+}
 </style>
 <section id="pause" class="screen modal"><div class="card"><h2>Paused</h2><p id="pauseInfo" style="color:var(--steel);margin:0"></p>
   <button class="bigbtn" id="resumeBtn">Resume</button><button class="ghost" id="soundBtn">Sound on</button><button class="ghost" id="restartBtn">Restart journey</button><button class="ghost" id="quitBtn">Quit to main menu</button></div></section>
-<section id="summary" class="screen modal"><div class="card"><div class="board" style="align-self:flex-start"><span class="hi" id="sumHi"></span><span class="en" id="sumEn" style="font-size:34px"></span></div><h2>Journey complete</h2><div class="stars" id="sumStars"></div><div class="sum" id="sumGrid"></div>
+<section id="summary" class="screen modal"><div class="card"><div class="board" style="align-self:flex-start"><span class="hi" id="sumHi"></span><span class="en" id="sumEn" style="font-size:34px"></span></div><h2>Mission complete</h2><div class="stars" id="sumStars"></div><div class="sum" id="sumGrid"></div>
   <button class="bigbtn" id="againBtn">Plan another journey</button><button class="ghost" id="homeBtn">Main menu</button></div></section>
 
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>

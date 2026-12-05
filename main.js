@@ -234,7 +234,7 @@ class Session {
     this.s = st0.stopS; this.v = 0; this.lever = 0; this.brake = 0.4; this.emg = false; this.t = 0;
     this.clock0 = (DEPART[cfg.time] || 6.5) * 3600;
     this.phase = 'dwell'; this.dwell = this.attract ? 0 : 7; this.doors = !this.attract; this.st = st0; st0.served = true; st0.arrived = true;
-    this.earn = 0; this.happy = 100; this.spads = 0; this.onTime = 0; this.halts = 0; this.perfect = 0; this.overT = 0; this.maxOver = 0; this.emgCount = 0;
+    this.earn = 0; this.spent = 0; this.energy = 100; this.vcdAt = 0; this.vcdDue = 0; this.tiredMsg = 0; this.ended = false; this.happy = 100; this.spads = 0; this.onTime = 0; this.halts = 0; this.perfect = 0; this.overT = 0; this.maxOver = 0; this.emgCount = 0;
     this.cam = this.attract ? 1 : 0; this.look = { yaw: 0, pitch: -0.06 }; this.light = cfg.time === 'Night' || cfg.weather === 'Fog'; this.wipers = cfg.weather === 'Monsoon'; this.sand = 0; this.slip = false;
     this.horn = false; this.lastClack = 0; this.sigIdx = 0; this.stIdx = 1; this.lmQueue = []; this.lmUntil = 0; this.lastBiome = this.track.biomeAt(this.s); this.announced = new Set();
     this.decision = null; this.prevCaps = [cfg.from]; this.msgUntil = 0; this.kavachAct = 0; this.passengers = 300 + Math.floor(Math.random() * 400);
@@ -354,6 +354,7 @@ class Session {
     this.signalLogic(prevS);
     // ----- stations -----
     this.stationLogic(dt, prevS);
+    this.pilotLogic(dt);
     // ----- scoring -----
     if (!this.attract) {
       if (kmh > limit + 3) { this.overT += dt; this.maxOver = Math.max(this.maxOver, kmh - limit); if (this.overT > 1.5) { this.earn -= dt * 8 * (kmh - limit) / 5; this.happy -= dt * 0.4; this.toast(`Over the speed limit of ${limit} km/h`, 'warn', 1.2); } }
@@ -427,7 +428,12 @@ class Session {
       if (this.s > st.s + st.L / 2 + 40) { st.departed = true; this.stIdx++; }
       return;
     }
-    if (this.v < 0.12 && this.s > st.stopS - 45 && this.s < st.stopS + 16) {
+    if (st.isDest && this.overshoot) {
+      if (this.v < 0.12) { this.phase = 'stopped'; this.st = st; st.arrived = true; this.missionComplete(true); }
+      return;
+    }
+    const lo = st.isDest ? Math.min(st.stopS - 45, st.s - st.L / 2 + 20) : st.stopS - 45;
+    if (this.v < 0.12 && this.s > lo && this.s < st.stopS + (st.isDest ? 30 : 16)) {
       this.phase = 'stopped'; this.st = st; st.arrived = true; this.halts++;
       const late = this.t - st.due; const off = this.s - st.stopS;
       let pay = Math.abs(late) <= 60 ? 600 : late <= 180 ? 350 : late < -60 ? 400 : 150;
@@ -435,10 +441,15 @@ class Session {
       let note = Math.abs(late) <= 60 ? 'On time' : late > 0 ? `${fmtDur(late)} late` : `${fmtDur(late)} early`;
       if (Math.abs(off) < 5) { pay += 200; this.perfect++; note += ', perfect stop'; }
       this.earn += pay; st.pay = pay;
+      sound.announce(st, 'arrived');
+      if (st.isDest) { this.toast(`${st.name}: ${note}. +₹${pay}. You have reached your destination.`, 'ok', 5); this.missionComplete(false); return; }
       this.toast(`${st.name}: ${note}. +₹${pay}. Press D to open the doors.`, 'ok', 5);
       this.autoDoor = this.t + 4;
-      sound.announce(st, 'arrived');
       if (!st.isDest && st.idx > 0 && this.gauge === 'broad' && !this.cfg.attract && Math.random() < 0.35) this.spawnOvertaker(st);
+      return;
+    }
+    if (this.s > st.stopS + 40 && st.isDest) {
+      if (!this.overshoot) { this.overshoot = true; this.emg = true; this.lever = -6; this.earn -= 800; this.happy -= 15; this.toast(`You overshot the ${st.name} platform. −₹800`, 'bad', 5); }
       return;
     }
     if (this.s > st.stopS + 40) {
@@ -447,13 +458,43 @@ class Session {
     }
   }
 
+  // the run ends the moment the train stands at its destination
+  missionComplete(overshot) {
+    if (this.phase === 'done' || this.ended) return;
+    this.phase = 'done'; this.doors = true; this.lever = 0; this.emg = false; this.vcdDue = 0;
+    this.overshotDest = !!overshot; sound.chime();
+    this.toast(`Welcome to ${this.st.name}. Mission complete.`, 'ok', 6);
+    setTimeout(() => { if (S === this) endJourney(); }, 4000);
+  }
+  // pilot energy: driving tires the pilot; food from the platform stall restores it
+  pilotLogic(dt) {
+    if (this.attract || this.phase === 'done') return;
+    if (this.phase === 'run' && this.v > 0.5) this.energy = Math.max(0, this.energy - dt * 0.2);
+    if (this.energy < 35 && this.t - this.tiredMsg > 90) { this.tiredMsg = this.t; this.toast(this.energy < 15 ? 'You are exhausted. Answer the vigilance checks, and buy food at the next stop.' : 'You are getting tired. Buy chai or a samosa at the next stop.', 'warn', 6); }
+    // vigilance control device: a tired pilot must acknowledge it, or the train brakes itself
+    if (this.vcdDue) {
+      if (this.t > this.vcdDue) { this.vcdDue = 0; this.vcdAt = this.t + 25; this.emg = true; this.lever = -6; this.earn -= 300; this.happy -= 6; this.toast('No response to the vigilance check. Emergency brakes applied. −₹300', 'bad', 5); }
+    } else if (this.energy < 15 && this.phase === 'run' && this.v > 1) {
+      if (!this.vcdAt) this.vcdAt = this.t + 8;
+      if (this.t > this.vcdAt) { this.vcdDue = this.t + 8; sound.chime(); }
+    }
+  }
+  ackVigilance() { if (this.vcdDue) { this.vcdDue = 0; this.vcdAt = this.t + 20 + Math.random() * 15; this.toast('Vigilance acknowledged', 'ok', 2); } }
+  buyFood(item) {
+    const wallet = store.get('earn', 1500) + this.earn;
+    if (wallet < item.price) { this.toast(`Not enough money for ${item.name}`, 'warn', 3); return; }
+    if (this.energy >= 99) { this.toast('You are fresh. Keep it for later.', 'ok', 2); return; }
+    this.earn -= item.price; this.spent += item.price; this.energy = Math.min(100, this.energy + item.energy);
+    sound.play(item.sound, 0.8);
+    this.toast(`${item.name} bought. Energy ${Math.round(this.energy)}%. −₹${item.price}`, 'ok', 3);
+  }
   toggleDoors() {
     if (this.attract) return;
     if (this.v > 0.2) { this.toast('Stop the train before opening the doors', 'warn', 2); return; }
     if (!this.doors && this.phase === 'stopped') {
       this.doors = true; this.phase = 'dwell'; this.dwell = this.st.cap ? 12 : 7; sound.chime();
       const off = 20 + Math.floor(Math.random() * 80), on = 20 + Math.floor(Math.random() * 120); this.passengers = Math.max(50, this.passengers - off + on);
-      if (this.st.isDest) { this.phase = 'done'; this.toast(`Welcome to ${this.st.name}. Journey complete.`, 'ok', 6); setTimeout(() => endJourney(), 3500); }
+      if (this.st.isDest) this.missionComplete(false);
       return;
     }
     if (this.doors && this.phase === 'dwell') { this.toast('Passengers are still boarding', 'warn', 2); return; }
@@ -670,7 +711,35 @@ function showJunction(S, d) {
 function hideJunction() { $('hJunc').classList.remove('on'); }
 
 let lmEl = $('hLm');
+const FOOD = [
+  { name: 'Chai', hi: 'चाय', price: 10, energy: 20, sound: 'vendor_chai' },
+  { name: 'Samosa', hi: 'समोसा', price: 20, energy: 30, sound: 'vendor_samosa' },
+  { name: 'Bhel', hi: 'भेल', price: 30, energy: 35, sound: 'vendor_bhel' },
+  { name: 'Biryani', hi: 'बिरयानी', price: 120, energy: 70, sound: 'vendor_biryani' },
+  { name: 'Water', hi: 'पानी', price: 20, energy: 10, sound: 'vendor_water' },
+];
+function buildFood() {
+  const box = $('hFoodI'); box.innerHTML = '';
+  for (const f of FOOD) {
+    const b = document.createElement('button'); b.className = 'fbtn';
+    const n = document.createElement('b'); n.textContent = f.name; const p = document.createElement('span'); p.textContent = '₹' + f.price; const e = document.createElement('em'); e.textContent = '+' + f.energy + '%';
+    b.append(n, p, e); b.onclick = () => { if (S && !S.attract) S.buyFood(f); }; b.dataset.price = f.price; box.appendChild(b);
+  }
+}
+buildFood();
+$('hVcd').addEventListener('pointerdown', e => { e.preventDefault(); if (S) S.ackVigilance(); });
+addEventListener('contextmenu', e => e.preventDefault());
+function updatePilotHUD(S) {
+  const en = Math.round(S.energy); hud.set('hEnergy', en + '%');
+  $('hEnergyC').className = 'chipx' + (en < 15 ? ' crit' : en < 35 ? ' low' : '');
+  const atStall = !S.ended && ['dwell', 'boarded', 'stopped'].includes(S.phase) && S.v < 0.3;
+  $('hFood').classList.toggle('on', atStall);
+  if (atStall) { const wallet = store.get('earn', 1500) + S.earn; for (const b of $('hFoodI').children) b.disabled = wallet < +b.dataset.price; }
+  const v = !!S.vcdDue && !S.ended; $('hVcd').classList.toggle('on', v);
+  if (v) hud.set('hVcdT', String(Math.max(0, Math.ceil(S.vcdDue - S.t))));
+}
 function updateHUD(S) {
+  updatePilotHUD(S);
   const T = S.track; const kmh = S.v * 3.6; const lim = T.limitAt(S.s);
   hud.set('hSpeed', String(Math.round(kmh)));
   const vmaxD = S.def.max > 110 ? 160 : S.def.max > 60 ? 120 : 40;
@@ -803,6 +872,7 @@ function action(code) {
     case 'KeyR': S.wipers = !S.wipers; break;
     case 'KeyX': S.sand = 8; break;
     case 'KeyD': S.toggleDoors(); break;
+    case 'KeyV': S.ackVigilance(); break;
     case 'KeyC': S.cam = (S.cam + 1) % 4; S.ts = null; break;
     case 'KeyT': S.mul = S.mul === 1 ? 2 : S.mul === 2 ? 4 : 1; S.toast(S.mul === 1 ? 'Normal time' : `Time ×${S.mul}`, 'ok', 2); break;
     case 'KeyZ': if (S.phase !== 'run' && !S.auto) { S.toast('Autopilot works once you are moving', 'warn', 2); break; } S.auto = !S.auto; S.toast(S.auto ? 'Autopilot on. It hands back 1.5 km before your next stop.' : 'Autopilot off', 'ok', 3); break;
@@ -852,28 +922,41 @@ $('againBtn').onclick = () => { goHome(); show('plan'); renderPlan(); };
 $('homeBtn').onclick = () => goHome();
 
 function endJourney() {
-  if (!S || S.attract) return;
+  if (!S || S.attract || S.ended) return;
+  S.ended = true; S.lever = 0; S.horn = false; S.vcdDue = 0;
   const stars = 1 + (S.onTime >= Math.max(1, S.halts - 1) ? 1 : 0) + (S.spads === 0 && S.happy > 70 ? 1 : 0);
-  const total = store.get('earn', 0) + Math.max(0, S.earn); store.set('earn', total); store.set('trips', store.get('trips', 0) + 1);
+  const total = Math.max(0, store.get('earn', 1500) + S.earn); store.set('earn', total); store.set('trips', store.get('trips', 0) + 1);
   const st = S.st; $('sumHi').textContent = st.hi || ''; $('sumEn').textContent = st.name.toUpperCase();
   $('sumStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-  const cells = [[fmtMoney(S.earn), 'Earned this trip'], [`${S.onTime} of ${S.halts}`, 'Stops on time'], [String(S.perfect), 'Perfect stops'], [Math.round(S.happy) + '%', 'Passengers happy'], [String(S.spads), 'Signals passed at red'], [Math.round(S.maxOver) + ' km/h', 'Worst overspeed'], [fmtDur(S.t), 'Driving time'], [(S.s / 1000).toFixed(1) + ' km', 'Track driven']];
+  const cells = [[fmtMoney(S.earn + S.spent), 'Earned this trip'], [fmtMoney(S.spent), 'Spent at stalls'], [fmtMoney(total), 'Wallet now'], [`${S.onTime} of ${S.halts}`, 'Stops on time'], [String(S.perfect), 'Perfect stops'], [Math.round(S.happy) + '%', 'Passengers happy'], [String(S.spads), 'Signals passed at red'], [Math.round(S.maxOver) + ' km/h', 'Worst overspeed'], [fmtDur(S.t), 'Driving time'], [(S.s / 1000).toFixed(1) + ' km', 'Track driven']];
   const g = $('sumGrid'); g.innerHTML = ''; for (const [v, l] of cells) { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = v; const s = document.createElement('small'); s.textContent = l; d.append(b, s); g.appendChild(d); }
   show('summary', ['hud']);
 }
 
 // ===================== TRAIN SHED =====================
-let selTrain = store.get('train', 'raj'); let shedFilter = 'All';
+// trains cost money: a few are free, the rest are bought from the wallet
+const PRICE = { local: 0, mail: 0, jan: 0, wag: 0, ks: 0, sam: 2500, hum: 3000, gar: 3000, uday: 4000, amb: 4000, ant: 5000, dhr: 5000, nmr: 5000,
+  vis: 6000, pow: 6000, raj: 8000, dur: 8000, sha: 10000, tej: 12000, namo: 12000, gat: 15000, vb: 20000 };
+const owned = () => new Set(store.get('owned', []));
+const isOwned = id => !PRICE[id] || owned().has(id);
+const wallet = () => store.get('earn', 1500);
+function buyTrain(t) {
+  const p = PRICE[t.id] || 0; if (isOwned(t.id)) return true;
+  if (wallet() < p) return false;
+  store.set('earn', wallet() - p); const o = owned(); o.add(t.id); store.set('owned', [...o]); refreshHome(); return true;
+}
+let selTrain = store.get('train', 'mail'); if (!isOwned(selTrain)) selTrain = 'mail'; let shedFilter = 'All';
 function renderShed() {
   const cats = [['All', TRAINS.length], ...['Premium', 'Express', 'Suburban', 'Regional', 'Mountain', 'Freight'].map(c => [c, TRAINS.filter(t => t.cat === c).length])];
   const ch = $('shedChips'); ch.innerHTML = '';
   for (const [c, n] of cats) { const b = document.createElement('button'); b.className = 'chip' + (c === shedFilter ? ' on' : ''); b.textContent = c; const i = document.createElement('i'); i.textContent = n; b.appendChild(i); b.onclick = () => { shedFilter = c; renderShed(); }; ch.appendChild(b); }
   const g = $('shedGrid'); g.innerHTML = '';
   for (const t of TRAINS.filter(t => shedFilter === 'All' || t.cat === shedFilter)) {
-    const b = document.createElement('button'); b.className = 'tcard' + (t.id === selTrain ? ' sel' : '');
+    const b = document.createElement('button'); b.className = 'tcard' + (t.id === selTrain ? ' sel' : '') + (isOwned(t.id) ? '' : ' locked');
     b.innerHTML = `<div class="liv" style="background:linear-gradient(${t.main} 0 70%, ${t.band} 70%)"></div><div class="tb"><b></b><small></small><div class="row"><span class="spd">${t.max} km/h</span><small>${t.cat}</small></div></div>`;
     b.querySelector('b').textContent = t.short; b.querySelector('.tb>small').textContent = t.info;
-    b.onclick = () => { selTrain = t.id; store.set('train', t.id); renderShed(); };
+    if (!isOwned(t.id)) { const l = document.createElement('span'); l.className = 'lockp'; l.textContent = '🔒 ' + fmtMoney(PRICE[t.id]); b.appendChild(l); }
+    b.onclick = () => { selTrain = t.id; if (isOwned(t.id)) store.set('train', t.id); renderShed(); };
     g.appendChild(b);
   }
   const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1];
@@ -883,7 +966,16 @@ function renderShed() {
   <table class="specs"><tr><td>Engine</td><td>${t.info}</td></tr><tr><td>Top speed</td><td>${t.max} km/h</td></tr><tr><td>Coaches</td><td>${t.cars}${t.freight ? ' wagons' : ''}</td></tr><tr><td>Stops at</td><td>${t.halts === 'all' ? 'Every station' : t.halts === 'capitals' ? 'State capitals' : 'Start and end only'}</td></tr><tr><td>Gauge</td><td>${t.gauge === 'narrow' ? 'Narrow, 762 mm' : 'Broad, 1,676 mm'}</td></tr></table>
   <button class="bigbtn" id="chooseBtn"></button><button class="ghost" id="driveNow">Drive it now</button>`;
   d.querySelector('h2').textContent = t.name; d.querySelector('.hi').textContent = t.hi; d.querySelector('p').textContent = t.desc + (t.gauge === 'narrow' ? ' Mountain trains run on the Kalka–Shimla line, the narrow gauge line between Chandigarh and Shimla.' : '');
-  $('chooseBtn').textContent = 'Choose ' + t.short; $('chooseBtn').onclick = () => { show('plan'); renderPlan(); };
+  const wl = document.createElement('p'); wl.className = 'walletline'; wl.innerHTML = 'Wallet <b></b>'; wl.querySelector('b').textContent = fmtMoney(wallet()); d.insertBefore(wl, $('chooseBtn'));
+  if (!isOwned(t.id)) {
+    const p = PRICE[t.id], ok = wallet() >= p;
+    $('chooseBtn').textContent = ok ? `Buy ${t.short} for ${fmtMoney(p)}` : `Need ${fmtMoney(p - wallet())} more`;
+    $('chooseBtn').disabled = !ok; $('chooseBtn').style.opacity = ok ? 1 : .5;
+    $('chooseBtn').onclick = () => { if (buyTrain(t)) { store.set('train', t.id); renderShed(); } };
+    $('driveNow').textContent = 'Earn money on journeys to buy it'; $('driveNow').disabled = true;
+    return;
+  }
+  $('chooseBtn').textContent = 'Choose ' + t.short; $('chooseBtn').onclick = () => { store.set('train', t.id); show('plan'); renderPlan(); };
   $('driveNow').onclick = () => startJourney({ train: t.id, from: t.gauge === 'narrow' ? 'Chandigarh' : t.cat === 'Suburban' ? 'Mumbai' : 'New Delhi', to: t.gauge === 'narrow' ? 'Shimla' : t.cat === 'Suburban' ? 'Daman' : 'Jaipur', time: 'Morning', weather: 'Clear', long: false, junctions: true, kavach: true });
 }
 
@@ -891,6 +983,7 @@ function renderShed() {
 const plan = store.get('plan', { from: 'New Delhi', to: 'Mumbai', time: 'Evening', weather: 'Clear', long: false, junctions: true, kavach: true });
 const MX = l => (l - 67.5) * 30 + 20, MY = l => (37.6 - l) * 31 + 20;
 function renderPlan() {
+  if (!isOwned(selTrain)) selTrain = store.get('train', 'mail');
   const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1]; const narrow = t.gauge === 'narrow';
   $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
   const caps = Object.keys(CAPITALS).filter(c => CAPITALS[c].kind !== 'X').sort();
@@ -995,7 +1088,7 @@ function goHome() {
   startAttract(); show('home'); refreshHome();
 }
 function refreshHome() {
-  const e = store.get('earn', 0), trips = store.get('trips', 0);
+  const e = store.get('earn', 1500), trips = store.get('trips', 0);
   $('homeEarn').textContent = fmtMoney(e); $('homeLevel').textContent = trips >= 10 ? 'Grade I' : trips >= 3 ? 'Grade II' : 'Grade III';
 }
 function startAttract() {
@@ -1008,7 +1101,7 @@ function startAttract() {
   for (let i = 0; i < 8; i++) attract.world.update(attract.s);
 }
 $('quickRide').onclick = () => startJourney({ train: 'vb', from: 'Mumbai', to: 'Hyderabad', time: 'Morning', weather: 'Monsoon', long: false, junctions: true, kavach: true });
-$('freeRoam').onclick = () => startJourney({ train: selTrain === 'ks' || selTrain === 'dhr' || selTrain === 'nmr' ? 'raj' : selTrain, from: 'New Delhi', to: null, free: true, time: 'Morning', weather: 'Clear', long: false, junctions: true, kavach: true });
+$('freeRoam').onclick = () => startJourney({ train: !isOwned(selTrain) ? 'mail' : selTrain === 'ks' || selTrain === 'dhr' || selTrain === 'nmr' ? 'raj' : selTrain, from: 'New Delhi', to: null, free: true, time: 'Morning', weather: 'Clear', long: false, junctions: true, kavach: true });
 
 function nearStation(S) { let d = 1e9; for (const st of S.track.stations) d = Math.min(d, Math.abs(st.s - S.s)); return d; }
 // ===================== LOOP =====================
@@ -1025,11 +1118,11 @@ function frame(now) {
     } else {
       // held keys repeat the lever
       repeatT -= dt; if (repeatT <= 0 && (keys.KeyW || keys.KeyS || keys.ArrowUp || keys.ArrowDown)) { repeatT = 0.18; }
-      for (let i = 0; i < (cur.mul || 1); i++) cur.update(dt);
+      if (!cur.ended) for (let i = 0; i < (cur.mul || 1); i++) cur.update(dt);
       updateHUD(cur);
       const kmh = cur.v * 3.6;
-      if (!cur.attract && ['stopped', 'dwell', 'boarded', 'held'].includes(cur.phase) && cur.st && cur.v < 0.3) sound.standingTick(cur.st); else sound.standSt = null;
-      sound.update({ dt, v: cur.v, lever: cur.lever, cam: cur.cam, electric: cur.def.loco !== 'diesel' && cur.def.loco !== 'steam', tunnel: cur.track.inTunnel(cur.s), rain: cur.cfg.weather === 'Monsoon', brakeHiss: cur.brake > 0.05 && Math.abs(cur.brake - (cur._lb || 0)) > 0.002 && kmh > 1, horn: cur.horn, crowd: cur.phase !== 'run' || nearStation(cur) < 400, ai: cur.aiNear, aiRel: cur.aiRel, station: nearStation(cur) });
+      if (!cur.attract && !cur.ended && ['stopped', 'dwell', 'boarded', 'held'].includes(cur.phase) && cur.st && cur.v < 0.3) sound.standingTick(cur.st); else sound.standSt = null;
+      sound.update({ dt, v: cur.ended ? 0 : cur.v, lever: cur.lever, cam: cur.cam, electric: cur.def.loco !== 'diesel' && cur.def.loco !== 'steam', tunnel: cur.track.inTunnel(cur.s), rain: cur.cfg.weather === 'Monsoon', brakeHiss: cur.brake > 0.05 && Math.abs(cur.brake - (cur._lb || 0)) > 0.002 && kmh > 1, horn: cur.horn, crowd: cur.phase !== 'run' || nearStation(cur) < 400, ai: cur.aiNear, aiRel: cur.aiRel, station: nearStation(cur) });
       cur._lb = cur.brake;
     }
     // lights follow the train
