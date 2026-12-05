@@ -66,3 +66,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: RailYatra.apk
+      - name: Publish as the latest download (every push to main)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          target_commitish: ${{ github.sha }}
+          name: Rail Yatra — latest Android build
+          body: |
+            Latest APK, built from commit ${{ github.sha }}.
+            Download RailYatra.apk below and open it on your Android phone (allow "Install unknown apps" for your browser or file manager when asked).
+          make_latest: true
+          files: RailYatra.apk
