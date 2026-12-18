@@ -23,6 +23,8 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Install Capacitor
         run: npm install
+      - name: Run regression tests
+        run: npm test
       - name: Build web files
         run: npm run build
       - name: Create Android project
