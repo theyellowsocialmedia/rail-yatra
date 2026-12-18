@@ -1144,6 +1144,8 @@ async function startJourney(cfg, resumeData = null) {
     sess.spads = resumeData.spads || 0; sess.onTime = resumeData.onTime || 0; sess.halts = resumeData.halts || 0; sess.perfect = resumeData.perfect || 0;
     sess.maxOver = resumeData.maxOver || 0; sess.emgCount = resumeData.emgCount || 0; sess.passengers = resumeData.passengers || sess.passengers;
     sess.stIdx = Math.min(resumeData.stIdx ?? resumeData.stationIndex, sess.track.stations.length - 1);
+    sess.sigIdx = sess.track.signals.findIndex(signal => signal.s >= sess.s);
+    if (sess.sigIdx < 0) sess.sigIdx = sess.track.signals.length;
     sess.st = sess.track.stations[resumeData.stationIndex] || sess.track.stations[sess.stIdx];
     if (sess.st) { sess.st.arrived = true; sess.st.served = true; }
     sess.phase = 'stopped'; sess.doors = false; sess.dwell = 0; sess.computeDue();
