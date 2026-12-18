@@ -9,7 +9,7 @@ Drive 22 Indian trains — Vande Bharat, Rajdhani, WAP-7, WDM-3A, steam and the 
 ## Modes and progression
 - **Mission board:** eight skill challenges with bronze/silver/gold medals and sequential unlocks.
 - **Driver career:** offline XP, ranks, journey history and precision-stop stats.
-- **Train workshop:** choose 3–20 coaches or wagons (3–8 on narrow gauge); longer consists reduce acceleration and braking performance.
+- **Train workshop:** choose single/double-heading locomotives plus 3–20 coaches or wagons (3–8 on narrow gauge); longer consists change power, train length and braking performance.
 - **Journey resume:** fixed-route journeys save a checkpoint at each station. Turn off junction diversions to enable safe resume. Free-roam and branching journeys are not checkpointed yet.
 - **Leaderboard:** local top-ten scores on this device only; no account or online leaderboard is connected.
 
