@@ -103,9 +103,10 @@ export function makeJourneySnapshot(session) {
   };
 }
 
-export function buildConsistProfile(baseDef, requestedCount) {
+export function buildConsistProfile(baseDef, requestedCount, requestedEngines = 1) {
   const max = baseDef.gauge === 'narrow' ? 8 : 20;
   const coachCount = Math.round(clamp(Number(requestedCount) || baseDef.cars || 3, 3, max));
+  const engineCount = baseDef.gauge === 'narrow' || baseDef.loco === 'emu' ? 1 : Math.round(clamp(requestedEngines, 1, 2));
   const massRatio = (Number(baseDef.cars) || coachCount) / coachCount;
-  return { coachCount, acc: (Number(baseDef.acc) || 0) * clamp(massRatio, 0.45, 1.35), brake: (Number(baseDef.brake) || 0) * clamp(massRatio, 0.5, 1.25) };
+  return { coachCount, engineCount, acc: (Number(baseDef.acc) || 0) * clamp(massRatio * Math.sqrt(engineCount), 0.45, 1.55), brake: (Number(baseDef.brake) || 0) * clamp(massRatio * (1 + 0.12 * (engineCount - 1)), 0.5, 1.4) };
 }
