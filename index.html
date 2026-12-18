@@ -523,6 +523,8 @@ img,svg{-webkit-user-drag:none}
 .workshop-panel p{color:var(--steel);margin:4px 0 14px}
 .range-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 input[type=range]{width:100%;accent-color:var(--yellow);margin:18px 0}
+#engineCount{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:8px 12px;min-height:42px;color:var(--chalk)}
+#engineCount:disabled{opacity:.45}
 .workshop-value{font:700 32px "Barlow Condensed";color:var(--yellow)}
 .feature-note{border-left:3px solid var(--yellow);padding:9px 12px;background:rgba(245,197,24,.08);color:#e7e9ed;font-size:13px}
 @media(max-width:760px){.feature-wrap{padding-top:14px}.feature-head{display:block}.career-hero{align-items:flex-start}.workshop{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr}}
@@ -558,6 +560,7 @@ input[type=range]{width:100%;accent-color:var(--yellow);margin:18px 0}
         <h2 id="yardTrainName">Selected train</h2><p id="yardTrainInfo"></p>
         <div class="range-row"><label for="coachCount">Coaches / wagons</label><strong id="coachValue" class="workshop-value">10 coaches</strong></div>
         <input id="coachCount" type="range" min="3" max="20" step="1" value="10">
+        <div class="range-row"><label for="engineCount">Locomotives</label><select id="engineCount"><option value="1">Single heading</option><option value="2">Double heading</option></select></div>
         <p id="yardCoachNote"></p>
         <button class="bigbtn" id="yardApply">Save this rake</button>
         <p id="yardSaved" aria-live="polite"></p>
