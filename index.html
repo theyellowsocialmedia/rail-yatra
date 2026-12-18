@@ -63,7 +63,12 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outlin
 #home .tag{max-width:470px;font-size:18px;color:#d3dce8}
 #home .menu{display:flex;flex-direction:column;justify-content:center;gap:10px}
 .mbtn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;background:rgba(27,53,92,.92);border:1px solid var(--line);border-radius:6px;padding:14px 22px;min-height:44px;transition:transform .12s,background .12s}
-.mbtn:hover{background:#22426f;transform:translateX(-3px)}
+.mbtn:hover{background:#22426f;transform:translateY(-2px)}
+.mbtn[hidden]{display:none}
+#home .menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#home .mbtn{padding:10px 14px;min-height:62px}
+#home .mbtn b{font-size:22px}
+#home .mbtn span{font-size:12px;line-height:1.2}
 .mbtn b{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:26px;line-height:1.1}
 .mbtn span{font-size:14px;color:var(--steel)}
 .mbtn.primary{background:var(--yellow);color:var(--ink);border-color:var(--yellow)}
@@ -71,7 +76,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outlin
 .pstrip{position:absolute;top:24px;right:clamp(24px,5vw,64px);display:flex;gap:18px;align-items:center;background:rgba(12,26,48,.8);padding:10px 16px;border-radius:6px}
 .pstrip .av{width:34px;height:34px;border-radius:50%;background:var(--yellow);color:var(--ink);display:grid;place-items:center;font-family:"Barlow Condensed";font-weight:800}
 .pstrip small{display:block;color:var(--steel);font-size:12px}
-@media(max-width:860px){#home .wrap{grid-template-columns:1fr;align-content:center;gap:24px}#home .left{justify-content:flex-end}}
+@media(max-width:860px){#home .wrap{grid-template-columns:1fr;align-content:center;gap:12px;padding:58px 16px 14px}#home .left{justify-content:flex-end;gap:8px}#home .tag{font-size:14px;margin:0;max-width:100%}#home .board .en{font-size:42px}#home .board .hi{font-size:22px}#home .menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#home .mbtn{min-height:50px;padding:7px 10px}#home .mbtn b{font-size:18px}#home .mbtn span{font-size:11px}}
 </style>
 <section id="home" class="screen">
   <div class="pstrip"><div class="av">LP</div><div><b>Loco pilot</b><small id="homeLevel">Grade III</small></div><div style="width:1px;height:30px;background:var(--line)"></div><div><b class="cond" style="color:var(--yellow);font-size:20px" id="homeEarn">₹ 0</b><small>Wallet</small></div></div>
