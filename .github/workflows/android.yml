@@ -21,8 +21,10 @@ jobs:
       # Android SDK comes preinstalled on ubuntu-latest (ANDROID_HOME is set)
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Install system libvips for image tooling
+        run: sudo apt-get update && sudo apt-get install -y libvips-dev pkg-config
       - name: Install Capacitor
-        run: npm install
+        run: SHARP_FORCE_GLOBAL_LIBVIPS=1 npm install
       - name: Run regression tests
         run: npm test
       - name: Build web files
