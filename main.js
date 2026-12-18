@@ -4,6 +4,7 @@ import { findRoute, edgePoints, neighbours, EDGE_INFO, clamp, lerp, smooth, rng 
 import { Track, LOOP, DOWN } from './track.js';
 import { World } from './world.js';
 import { buildTrain } from './train.js';
+import { MISSIONS, getCareer, getRank, missionConfig, missionUnlocked, recordRun, getLeaderboard, saveJourneySnapshot, loadJourneySnapshot, clearJourneySnapshot, makeJourneySnapshot, buildConsistProfile } from './progression.js';
 
 const $ = id => document.getElementById(id);
 const fmtMoney = v => (v < 0 ? '−₹ ' : '₹ ') + Math.abs(Math.round(v)).toLocaleString('en-IN');
@@ -211,7 +212,9 @@ const CAPFACT = {
 
 class Session {
   constructor(cfg) {
-    this.cfg = cfg; this.def = TRAINS.find(t => t.id === cfg.train) || TRAINS[1];
+    const baseDef = TRAINS.find(t => t.id === cfg.train) || TRAINS[1];
+    const consist = buildConsistProfile(baseDef, cfg.coachCount);
+    this.cfg = { ...cfg, coachCount: consist.coachCount, engineCount: consist.engineCount }; this.def = { ...baseDef, cars: consist.coachCount, acc: consist.acc, brake: consist.brake };
     this.gauge = this.def.gauge === 'narrow' ? 'narrow' : 'broad';
     this.attract = !!cfg.attract;
     this.dest = cfg.free ? null : cfg.to;
@@ -227,6 +230,7 @@ class Session {
     this.world = new World(scene, this.track, this.def, { time: cfg.time, weather: cfg.weather });
     // train
     this.cars = buildTrain(this.def, this.gauge === 'narrow');
+    if (consist.engineCount === 2) { const rear = buildTrain({ ...this.def, cars: 0 }, this.gauge === 'narrow')[0]; rear.flip = true; this.cars.push(rear); }
     this.trainGroup = new THREE.Group(); for (const c of this.cars) { c.group.rotation.order = 'YZX'; this.trainGroup.add(c.group); c.group.traverse(o => { if (o.isMesh) o.castShadow = true; }); }
     scene.add(this.trainGroup);
     // state
@@ -354,11 +358,15 @@ class Session {
     this.signalLogic(prevS);
     // ----- stations -----
     this.stationLogic(dt, prevS);
+    if (!this.attract && this.phase === 'stopped' && this.st && this._lastCheckpoint !== this.st.idx) {
+      const checkpoint = makeJourneySnapshot(this);
+      if (checkpoint && saveJourneySnapshot(checkpoint)) this._lastCheckpoint = this.st.idx;
+    }
     this.pilotLogic(dt);
     // ----- scoring -----
     if (!this.attract) {
-      if (kmh > limit + 3) { this.overT += dt; this.maxOver = Math.max(this.maxOver, kmh - limit); if (this.overT > 1.5) { this.earn -= dt * 8 * (kmh - limit) / 5; this.happy -= dt * 0.4; this.toast(`Over the speed limit of ${limit} km/h`, 'warn', 1.2); } }
-      else this.overT = 0;
+      if (kmh > limit + 3) { this.overT += dt; this.maxOver = Math.max(this.maxOver, kmh - limit); if (this.overT > 1.5) { if (!this._metaOverspeed) flashMeta('warning'); this._metaOverspeed = true; this.earn -= dt * 8 * (kmh - limit) / 5; this.happy -= dt * 0.4; this.toast(`Over the speed limit of ${limit} km/h`, 'warn', 1.2); } }
+      else { this.overT = 0; this._metaOverspeed = false; }
       if (a < -1.25 && !this.emg) this.happy -= dt * 1.2;
       this.happy = clamp(this.happy, 0, 100);
     }
@@ -380,7 +388,7 @@ class Session {
     const T = this.track; const sigs = T.signals;
     while (this.sigIdx < sigs.length && sigs[this.sigIdx].s < this.s) {
       const sg = sigs[this.sigIdx];
-      if (sg.aspect === 'R' && !this.attract) { this.spads++; this.earn -= 1500; this.happy -= 10; this.toast('Signal passed at danger. ₹1,500 fine', 'bad', 4); }
+      if (sg.aspect === 'R' && !this.attract) { this.spads++; this.earn -= 1500; this.happy -= 10; flashMeta('danger'); this.toast('Signal passed at danger. ₹1,500 fine', 'bad', 4); }
       this.sigIdx++;
     }
     const win = sigs.slice(this.sigIdx, this.sigIdx + 6);
@@ -470,7 +478,7 @@ class Session {
   pilotLogic(dt) {
     if (this.attract || this.phase === 'done') return;
     if (this.phase === 'run' && this.v > 0.5) this.energy = Math.max(0, this.energy - dt * 0.2);
-    if (this.energy < 35 && this.t - this.tiredMsg > 90) { this.tiredMsg = this.t; this.toast(this.energy < 15 ? 'You are exhausted. Answer the vigilance checks, and buy food at the next stop.' : 'You are getting tired. Buy chai or a samosa at the next stop.', 'warn', 6); }
+    if (this.energy < 35 && this.t - this.tiredMsg > 90) { this.tiredMsg = this.t; flashMeta(this.energy < 15 ? 'danger' : 'warning'); this.toast(this.energy < 15 ? 'You are exhausted. Answer the vigilance checks, and buy food at the next stop.' : 'You are getting tired. Buy chai or a samosa at the next stop.', 'warn', 6); }
     // vigilance control device: a tired pilot must acknowledge it, or the train brakes itself
     if (this.vcdDue) {
       if (this.t > this.vcdDue) { this.vcdDue = 0; this.vcdAt = this.t + 25; this.emg = true; this.lever = -6; this.earn -= 300; this.happy -= 6; this.toast('No response to the vigilance check. Emergency brakes applied. −₹300', 'bad', 5); }
@@ -595,7 +603,7 @@ class Session {
       const a = T.pose(center + c.len * 0.34), b = T.pose(center - c.len * 0.34);
       const dx = a.x - b.x, dz = a.z - b.z, dy = a.y - b.y; const hd = Math.hypot(dx, dz);
       c.group.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-      c.group.rotation.set(0, -Math.atan2(dz, dx), Math.atan2(dy, hd));
+      c.group.rotation.set(0, -Math.atan2(dz, dx) + (c.flip ? Math.PI : 0), Math.atan2(dy, hd));
       off += c.len + 0.9;
     }
     this.trainLen = off;
@@ -625,13 +633,30 @@ class Session {
       const p = T.pose(this.ts.s); const nx = Math.sin(p.h), nz = -Math.cos(p.h); const g = T.ground(this.ts.s, this.ts.o);
       camera.position.set(p.x + nx * this.ts.o, Math.max(g.y, p.y - 0.5) + 2.2, p.z + nz * this.ts.o);
       const lp = loco.position; camera.lookAt(lp.x, lp.y + 2.5, lp.z); camera.fov = 45;
-    } else {
+    } else if (this.cam === 3) {
       const p = T.pose(this.s - 60); const lp = loco.position;
       camera.position.lerp(new THREE.Vector3(p.x, p.y + 150, p.z), 1 - Math.exp(-dt * 3)); camera.lookAt(lp.x, lp.y, lp.z); camera.fov = 50;
+    } else if (this.cam === 4 || this.cam === 5) {
+      const ci = this.cam === 4 ? Math.min(this.cars.length - 1, Math.max(1, Math.floor(this.cars.length * 0.55))) : Math.min(1, this.cars.length - 1);
+      const coach = this.cars[ci]; coach.group.updateMatrixWorld(true);
+      if (this.cam === 4) {
+        camera.position.copy(coach.group.localToWorld(new THREE.Vector3(0, 2.05, -0.62)));
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.02, -Math.PI / 2, 0, 'YXZ'));
+        camera.quaternion.copy(coach.group.getWorldQuaternion(new THREE.Quaternion())).multiply(q); camera.fov = 62;
+      } else {
+        camera.position.copy(coach.group.localToWorld(new THREE.Vector3(0, 1.9, -1.48)));
+        camera.quaternion.copy(coach.group.getWorldQuaternion(new THREE.Quaternion())); camera.fov = 68;
+      }
+    } else {
+      if (!this.flybyS || this.s > this.flybyS + this.trainLen + 30) this.flybyS = this.s + 320;
+      const p = T.pose(this.flybyS); const side = this.gauge === 'narrow' ? 12 : DOWN - 12; const g = T.ground(this.flybyS, side);
+      const nx = Math.sin(p.h), nz = -Math.cos(p.h);
+      camera.position.lerp(new THREE.Vector3(p.x + nx * side, g.y + 5, p.z + nz * side), 1 - Math.exp(-dt * 2.8));
+      camera.lookAt(loco.position.x, loco.position.y + 2, loco.position.z); camera.fov = 48;
     }
     camera.updateProjectionMatrix();
   }
-  get camName() { return ['Cab', 'Chase', 'Trackside', 'Bird'][this.cam]; }
+  get camName() { return ['Cab', 'Chase', 'Trackside', 'Bird', 'Coach seat', 'Door view', 'Flyby'][this.cam] || 'Chase'; }
   toast(text, kind = 'ok', sec = 3) { if (this.attract) return; showMsg(text, kind); this.msgUntil = performance.now() + sec * 1000; }
 }
 
@@ -667,7 +692,12 @@ function releaseAI(a) { a.busy = false; scene.remove(a.group); }
 const hud = {
   set(id, v) { const e = $(id); if (e && e.textContent !== v) e.textContent = v; },
 };
-let msgTimer = 0;
+let msgTimer = 0, metaFlashTimer = 0;
+function flashMeta(kind = 'warning') {
+  const edge = $('edgeFlash'); if (!edge) return;
+  edge.className = 'edge-flash ' + (kind === 'danger' ? 'danger' : 'warning') + ' on';
+  clearTimeout(metaFlashTimer); metaFlashTimer = setTimeout(() => edge.classList.remove('on'), 560);
+}
 function showMsg(t, kind) { const m = $('hMsg'); m.className = 'msg on ' + (kind === 'warn' ? 'warn' : kind === 'bad' ? 'bad' : ''); $('hMsgT').textContent = t; clearTimeout(msgTimer); }
 function arc(a0, a1, r = 80) {
   const p = a => { const t = (135 + a * 270) * Math.PI / 180; return [95 + r * Math.cos(t), 95 + r * Math.sin(t)]; };
@@ -866,14 +896,14 @@ function action(code) {
   switch (code) {
     case 'KeyW': case 'ArrowUp': if (S.emg) break; S.lever = Math.min(8, S.lever + 1); if (S.doors && S.lever > 0) S.toast('Close the doors before taking power', 'warn', 2); break;
     case 'KeyS': case 'ArrowDown': S.lever = Math.max(-6, S.lever - 1); break;
-    case 'KeyE': S.emg = true; S.lever = -6; if (S.v > 5) { S.emgCount++; S.earn -= 300; S.happy -= 8; S.toast('Emergency brake applied', 'bad', 3); } break;
+    case 'KeyE': S.emg = true; S.lever = -6; flashMeta('danger'); if (S.v > 5) { S.emgCount++; S.earn -= 300; S.happy -= 8; S.toast('Emergency brake applied', 'bad', 3); } break;
     case 'Space': S.horn = true; break;
     case 'KeyH': S.light = !S.light; break;
     case 'KeyR': S.wipers = !S.wipers; break;
     case 'KeyX': S.sand = 8; break;
     case 'KeyD': S.toggleDoors(); break;
     case 'KeyV': S.ackVigilance(); break;
-    case 'KeyC': S.cam = (S.cam + 1) % 4; S.ts = null; break;
+    case 'KeyC': S.cam = (S.cam + 1) % 7; S.ts = null; S.flybyS = null; break;
     case 'KeyT': S.mul = S.mul === 1 ? 2 : S.mul === 2 ? 4 : 1; S.toast(S.mul === 1 ? 'Normal time' : `Time ×${S.mul}`, 'ok', 2); break;
     case 'KeyZ': if (S.phase !== 'run' && !S.auto) { S.toast('Autopilot works once you are moving', 'warn', 2); break; } S.auto = !S.auto; S.toast(S.auto ? 'Autopilot on. It hands back 1.5 km before your next stop.' : 'Autopilot off', 'ok', 3); break;
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': { const i = +code.slice(-1) - 1; if (S.decision && S.decision.list[i]) S.choose(S.decision.list[i].to); break; }
@@ -904,9 +934,9 @@ $('hPause').onclick = () => togglePause();
 }
 
 // ===================== SCREENS =====================
-const screens = ['loading', 'home', 'shed', 'plan', 'help', 'hud', 'pause', 'summary'];
+const screens = ['loading', 'home', 'shed', 'plan', 'missions', 'career', 'yard', 'leaderboard', 'help', 'hud', 'pause', 'summary'];
 function show(id, keep = []) { for (const s of screens) $(s).classList.toggle('on', s === id || keep.includes(s)); }
-document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const g = b.dataset.go; show(g); if (g === 'shed') renderShed(); if (g === 'plan') renderPlan(); }));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const g = b.dataset.go; show(g); if (g === 'shed') renderShed(); if (g === 'plan') renderPlan(); if (g === 'missions') renderMissions(); if (g === 'career') renderCareer(); if (g === 'yard') renderYard(); if (g === 'leaderboard') renderLeaderboard(); }));
 
 let S = null, paused = false, attract = null;
 function togglePause() {
@@ -920,13 +950,24 @@ $('restartBtn').onclick = () => { const cfg = { ...S.cfg }; paused = false; star
 $('quitBtn').onclick = () => { paused = false; goHome(); };
 $('againBtn').onclick = () => { goHome(); show('plan'); renderPlan(); };
 $('homeBtn').onclick = () => goHome();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && S && !S.attract && !paused && !S.ended) {
+    paused = true; $('pauseInfo').textContent = `${S.def.name}, ${S.from} to ${S.dest || 'anywhere'}. Game paused while the app is in the background.`;
+    $('soundBtn').textContent = sound.on ? 'Sound on' : 'Sound off'; show('pause', ['hud']);
+  }
+});
+addEventListener('pagehide', () => { if (S && S.phase === 'stopped') { const checkpoint = makeJourneySnapshot(S); if (checkpoint) saveJourneySnapshot(checkpoint); } });
 
 function endJourney() {
   if (!S || S.attract || S.ended) return;
   S.ended = true; S.lever = 0; S.horn = false; S.vcdDue = 0;
   const stars = 1 + (S.onTime >= Math.max(1, S.halts - 1) ? 1 : 0) + (S.spads === 0 && S.happy > 70 ? 1 : 0);
   const total = Math.max(0, store.get('earn', 1500) + S.earn); store.set('earn', total); store.set('trips', store.get('trips', 0) + 1);
-  const st = S.st; $('sumHi').textContent = st.hi || ''; $('sumEn').textContent = st.name.toUpperCase();
+  const st = S.st;
+  const result = recordRun({ route: `${S.from} → ${S.dest || st.name}`, train: S.def.name, distanceKm: S.s / 1000, earned: S.earn, happy: S.happy, spads: S.spads, onTime: S.onTime, perfect: S.perfect, emgCount: S.emgCount, maxOver: S.maxOver, overspeedSeconds: S.overT }, S.cfg.missionId || null);
+  clearJourneySnapshot();
+  $('sumCareer').textContent = `Career +${result.score.toLocaleString('en-IN')} XP · ${result.rank.name}${S.cfg.missionId ? ` · ${result.medal === 'none' ? 'No medal this time' : result.medal.toUpperCase() + ' medal'}` : ''}`;
+  $('sumHi').textContent = st.hi || ''; $('sumEn').textContent = st.name.toUpperCase();
   $('sumStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   const cells = [[fmtMoney(S.earn + S.spent), 'Earned this trip'], [fmtMoney(S.spent), 'Spent at stalls'], [fmtMoney(total), 'Wallet now'], [`${S.onTime} of ${S.halts}`, 'Stops on time'], [String(S.perfect), 'Perfect stops'], [Math.round(S.happy) + '%', 'Passengers happy'], [String(S.spads), 'Signals passed at red'], [Math.round(S.maxOver) + ' km/h', 'Worst overspeed'], [fmtDur(S.t), 'Driving time'], [(S.s / 1000).toFixed(1) + ' km', 'Track driven']];
   const g = $('sumGrid'); g.innerHTML = ''; for (const [v, l] of cells) { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = v; const s = document.createElement('small'); s.textContent = l; d.append(b, s); g.appendChild(d); }
@@ -985,7 +1026,9 @@ const MX = l => (l - 67.5) * 30 + 20, MY = l => (37.6 - l) * 31 + 20;
 function renderPlan() {
   if (!isOwned(selTrain)) selTrain = store.get('train', 'mail');
   const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1]; const narrow = t.gauge === 'narrow';
-  $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
+  plan.coachCount = Math.round(clamp(Number(plan.coachCount) || t.cars, 3, narrow ? 8 : 20));
+  plan.engineCount = narrow || t.loco === 'emu' ? 1 : Math.round(clamp(Number(plan.engineCount) || 1, 1, 2));
+  $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h · ${plan.engineCount} ${plan.engineCount === 1 ? 'loco' : 'locos'} · ${plan.coachCount} ${t.freight ? 'wagons' : 'coaches'}`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
   const caps = Object.keys(CAPITALS).filter(c => CAPITALS[c].kind !== 'X').sort();
   for (const [id, key] of [['fromSel', 'from'], ['toSel', 'to']]) {
     const s = $(id); s.innerHTML = ''; for (const c of caps) { const o = document.createElement('option'); o.value = c; o.textContent = `${c}, ${CAPITALS[c].state}`; s.appendChild(o); } s.value = plan[key];
@@ -1037,6 +1080,51 @@ function renderPlan() {
   $('startBtn').onclick = () => { if (!r) return; store.set('plan', plan); startJourney({ train: t.id, ...plan, stops: { ...plan.stops } }); };
   drawMap(r ? r.path : [], narrow);
 }
+function renderMissions() {
+  const career = getCareer(), root = $('missionGrid'); root.innerHTML = '';
+  $('missionProgress').textContent = `${MISSIONS.filter(m => career.medals?.[m.id] && career.medals[m.id] !== 'none').length} / ${MISSIONS.length} missions earned a medal`;
+  for (const m of MISSIONS) {
+    const unlocked = missionUnlocked(m.id, career), medal = career.medals?.[m.id] || '—';
+    const b = document.createElement('button'); b.className = 'mission-card' + (unlocked ? '' : ' locked'); b.disabled = !unlocked;
+    const h = document.createElement('div'); h.className = 'mission-art'; h.textContent = m.subtitle;
+    const title = document.createElement('b'); title.textContent = m.title;
+    const desc = document.createElement('p'); desc.textContent = m.description;
+    const meta = document.createElement('small'); meta.textContent = `${m.from} → ${m.to} · ${m.weather} · ${medal === '—' ? (unlocked ? 'Ready to drive' : 'Locked · earn a medal in the previous mission') : medal.toUpperCase() + ' medal'}`;
+    b.append(h,title,desc,meta); b.addEventListener('click', () => { const cfg = missionConfig(m.id); if (cfg) startJourney(cfg); }); root.appendChild(b);
+  }
+}
+function renderCareer() {
+  const c = getCareer(), r = getRank(c.xp); $('careerRank').textContent = r.name; $('careerGrade').textContent = r.grade;
+  $('careerXp').textContent = c.xp.toLocaleString('en-IN'); $('careerTrips').textContent = c.trips.toLocaleString('en-IN');
+  $('careerKm').textContent = c.distanceKm.toFixed(1) + ' km'; $('careerStops').textContent = c.perfectStops.toLocaleString('en-IN');
+  $('careerNext').textContent = r.next ? `${Math.max(0, r.next - c.xp).toLocaleString('en-IN')} XP to next rank` : 'Highest rank achieved';
+  const medals = MISSIONS.filter(m => c.medals?.[m.id] && c.medals[m.id] !== 'none').length; $('careerMedals').textContent = `${medals} / ${MISSIONS.length}`;
+  const recent = $('careerRecent'); recent.innerHTML = '';
+  for (const run of c.runs.slice(0, 6)) { const row = document.createElement('div'); row.className = 'career-row'; const name = document.createElement('b'); name.textContent = run.route; const detail = document.createElement('small'); detail.textContent = `${run.train} · ${run.score.toLocaleString('en-IN')} XP · ${run.medal === 'none' ? 'Free run' : run.medal + ' medal'}`; row.append(name,detail); recent.appendChild(row); }
+  if (!c.runs.length) recent.textContent = 'Complete a journey to start your career record.';
+}
+function renderLeaderboard() {
+  const rows = getLeaderboard(), root = $('leaderRows'); root.innerHTML = '';
+  if (!rows.length) { root.textContent = 'No scores yet. Complete a journey to set the first record.'; return; }
+  rows.forEach((entry, i) => { const row = document.createElement('div'); row.className = 'leader-row'; const rank = document.createElement('b'); rank.textContent = '#' + (i + 1); const name = document.createElement('span'); name.textContent = entry.route; const score = document.createElement('strong'); score.textContent = entry.score.toLocaleString('en-IN'); row.append(rank,name,score); root.appendChild(row); });
+}
+function renderYard() {
+  const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1], narrow = t.gauge === 'narrow';
+  const input = $('coachCount'), count = Math.round(clamp(Number(plan.coachCount) || t.cars, 3, narrow ? 8 : 20));
+  const engineInput = $('engineCount'), enginesAllowed = !narrow && t.loco !== 'emu';
+  const engines = enginesAllowed ? Math.round(clamp(Number(plan.engineCount) || 1, 1, 2)) : 1;
+  input.max = String(narrow ? 8 : 20); input.value = String(count); $('coachValue').textContent = count + ' ' + (t.freight ? 'wagons' : 'coaches');
+  engineInput.value = String(engines); engineInput.disabled = !enginesAllowed;
+  $('yardTrainName').textContent = t.name; $('yardTrainInfo').textContent = t.info + ' · ' + t.max + ' km/h';
+  const updateNote = () => { const n = Number(engineInput.value); $('yardCoachNote').textContent = n + ' locomotive' + (n === 1 ? '' : 's') + ' + ' + input.value + ' ' + (t.freight ? 'freight wagons' : 'coaches') + '. A second locomotive adds power and weight; longer rakes reduce acceleration and braking.'; };
+  updateNote();
+  input.oninput = () => { $('coachValue').textContent = input.value + ' ' + (t.freight ? 'wagons' : 'coaches'); updateNote(); };
+  engineInput.onchange = () => { plan.engineCount = Number(engineInput.value); updateNote(); };
+  $('yardApply').onclick = () => { plan.coachCount = Number(input.value); plan.engineCount = enginesAllowed ? Number(engineInput.value) : 1; store.set('plan', plan); $('yardSaved').textContent = 'Rake saved. It will be used for your next journey.'; };
+}
+$('careerRefresh').onclick = renderCareer;
+$('leaderRefresh').onclick = renderLeaderboard;
+
 function drawMap(path, narrow) {
   const svg = $('map'); const P = a => `${MX(a[0]).toFixed(1)},${MY(a[1]).toFixed(1)}`;
   const poly = pts => 'M' + pts.map(P).join('L') + 'Z';
@@ -1064,7 +1152,7 @@ function drawMap(path, narrow) {
 }
 
 // ===================== FLOW =====================
-async function startJourney(cfg) {
+async function startJourney(cfg, resumeData = null) {
   sound.init();
   if (sound.ctx && sound.ctx.state === 'suspended') sound.ctx.resume();
   show('loading'); $('loadText').textContent = 'Laying the track'; $('loadBar').style.width = '5%';
@@ -1072,12 +1160,34 @@ async function startJourney(cfg) {
   if (attract) { attract.dispose(); attract = null; }
   if (S) { S.dispose(); S = null; }
   hideJunction(); paused = false;
-  const sess = new Session(cfg);
+  let sess;
+  try { sess = new Session(cfg); } catch (error) {
+    console.error('Rail Yatra could not start this journey:', error);
+    $('loadText').textContent = 'This route could not be prepared. Please choose another route or train.';
+    show('home'); refreshHome(); return;
+  }
+  if (!resumeData) clearJourneySnapshot();
+  if (resumeData) {
+    while (!sess.track.finished && sess.track.length < resumeData.s + 5000 && sess.plan.length) sess.appendNext();
+    if (sess.dest && !sess.plan.length && sess.lastCap() === sess.dest && !sess.track.finished) { sess.track.finish(); sess.afterAppend(); }
+    sess.s = resumeData.s; sess.t = resumeData.t || 0; sess.v = 0; sess.lever = 0; sess.brake = 0.4;
+    sess.earn = resumeData.earn || 0; sess.spent = resumeData.spent || 0; sess.energy = resumeData.energy ?? 100; sess.happy = resumeData.happy ?? 100;
+    sess.spads = resumeData.spads || 0; sess.onTime = resumeData.onTime || 0; sess.halts = resumeData.halts || 0; sess.perfect = resumeData.perfect || 0;
+    sess.maxOver = resumeData.maxOver || 0; sess.emgCount = resumeData.emgCount || 0; sess.passengers = resumeData.passengers || sess.passengers;
+    sess.stIdx = Math.min(resumeData.stIdx ?? resumeData.stationIndex, sess.track.stations.length - 1);
+    sess.sigIdx = sess.track.signals.findIndex(signal => signal.s >= sess.s);
+    if (sess.sigIdx < 0) sess.sigIdx = sess.track.signals.length;
+    sess.st = sess.track.stations[resumeData.stationIndex] || sess.track.stations[sess.stIdx];
+    if (sess.st) { sess.st.arrived = true; sess.st.served = true; }
+    sess.phase = 'stopped'; sess.doors = false; sess.dwell = 0; sess.computeDue();
+    sess.world.update(sess.s);
+  }
   applyEnv(cfg.time, cfg.weather); rain.visible = cfg.weather === 'Monsoon';
   // build the chunks around the start
   let i = 0; const need = 6;
   while (!sess.world.ready(sess.s) && i < 40) { sess.world.update(sess.s); i++; $('loadBar').style.width = Math.min(95, 5 + i * 15) + '%'; $('loadText').textContent = ['Laying the track', 'Raising the hills', 'Filling the rivers', 'Opening the stations', 'Painting the signals', 'Waking the passengers'][Math.min(5, i - 1)]; await new Promise(r => requestAnimationFrame(r)); }
   S = sess; S.placeTrain(); S.updateCamera(1);
+  if (resumeData) S.toast(`Journey resumed at ${S.st?.name || 'the last checkpoint'}. Press D to board and continue.`, 'ok', 6);
   buildProgress(S);
   show('hud');
   S.toast(`${S.track.stations[0].name}. Doors open, boarding.`, 'ok', 5);
@@ -1088,8 +1198,10 @@ function goHome() {
   startAttract(); show('home'); refreshHome();
 }
 function refreshHome() {
-  const e = store.get('earn', 1500), trips = store.get('trips', 0);
-  $('homeEarn').textContent = fmtMoney(e); $('homeLevel').textContent = trips >= 10 ? 'Grade I' : trips >= 3 ? 'Grade II' : 'Grade III';
+  const e = store.get('earn', 1500), career = getCareer(), rank = getRank(career.xp);
+  $('homeEarn').textContent = fmtMoney(e); $('homeLevel').textContent = rank.grade === 'Trainee' ? 'Trainee' : rank.name;
+  const checkpoint = loadJourneySnapshot(); $('continueBtn').hidden = !checkpoint;
+  if (checkpoint) $('continueMeta').textContent = `${checkpoint.cfg.from} → ${checkpoint.cfg.to} · saved at ${checkpoint.cfg.time || 'last stop'}`;
 }
 function startAttract() {
   if (attract) { attract.dispose(); attract = null; }
@@ -1100,6 +1212,7 @@ function startAttract() {
   applyEnv(r[3], 'Clear'); rain.visible = false;
   for (let i = 0; i < 8; i++) attract.world.update(attract.s);
 }
+$('continueBtn').onclick = () => { const checkpoint = loadJourneySnapshot(); if (checkpoint) startJourney(checkpoint.cfg, checkpoint); };
 $('quickRide').onclick = () => startJourney({ train: 'vb', from: 'Mumbai', to: 'Hyderabad', time: 'Morning', weather: 'Monsoon', long: false, junctions: true, kavach: true });
 $('freeRoam').onclick = () => startJourney({ train: !isOwned(selTrain) ? 'mail' : selTrain === 'ks' || selTrain === 'dhr' || selTrain === 'nmr' ? 'raj' : selTrain, from: 'New Delhi', to: null, free: true, time: 'Morning', weather: 'Clear', long: false, junctions: true, kavach: true });
 
