@@ -14,7 +14,7 @@ Drive 22 Indian trains — Vande Bharat, Rajdhani, WAP-7, WDM-3A, steam and the 
 - **Leaderboard:** local top-ten scores on this device only; no account or online leaderboard is connected.
 
 ## Controls
-W / S or the lever: power and brake · Space: horn · D: doors · E: emergency brake · C: camera · Z: auto-drive · T: time speed · H: headlight · X: sand · R: wipers
+W / S or the lever: power and brake · Space: horn · D: doors · E: emergency brake · C: cycle seven views (cab, chase, trackside, bird, coach seat, door, flyby) · Z: auto-drive · T: time speed · H: headlight · X: sand · R: wipers
 
 ## Multiplayer architecture
 See [MULTIPLAYER_ARCHITECTURE.md](MULTIPLAYER_ARCHITECTURE.md). The current game remains offline-first; online matchmaking, server authority and global rankings are documented as future work, not advertised as active features.
