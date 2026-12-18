@@ -928,6 +928,13 @@ $('restartBtn').onclick = () => { const cfg = { ...S.cfg }; paused = false; star
 $('quitBtn').onclick = () => { paused = false; goHome(); };
 $('againBtn').onclick = () => { goHome(); show('plan'); renderPlan(); };
 $('homeBtn').onclick = () => goHome();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && S && !S.attract && !paused && !S.ended) {
+    paused = true; $('pauseInfo').textContent = `${S.def.name}, ${S.from} to ${S.dest || 'anywhere'}. Game paused while the app is in the background.`;
+    $('soundBtn').textContent = sound.on ? 'Sound on' : 'Sound off'; show('pause', ['hud']);
+  }
+});
+addEventListener('pagehide', () => { if (S && S.phase === 'stopped') { const checkpoint = makeJourneySnapshot(S); if (checkpoint) saveJourneySnapshot(checkpoint); } });
 
 function endJourney() {
   if (!S || S.attract || S.ended) return;
@@ -1123,8 +1130,13 @@ async function startJourney(cfg, resumeData = null) {
   if (attract) { attract.dispose(); attract = null; }
   if (S) { S.dispose(); S = null; }
   hideJunction(); paused = false;
+  let sess;
+  try { sess = new Session(cfg); } catch (error) {
+    console.error('Rail Yatra could not start this journey:', error);
+    $('loadText').textContent = 'This route could not be prepared. Please choose another route or train.';
+    show('home'); refreshHome(); return;
+  }
   if (!resumeData) clearJourneySnapshot();
-  const sess = new Session(cfg);
   if (resumeData) {
     while (!sess.track.finished && sess.track.length < resumeData.s + 5000 && sess.plan.length) sess.appendNext();
     if (sess.dest && !sess.plan.length && sess.lastCap() === sess.dest && !sess.track.finished) { sess.track.finish(); sess.afterAppend(); }
