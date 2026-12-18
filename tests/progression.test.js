@@ -1,8 +1,10 @@
 import test from 'node:test';
+import { findRoute } from '../geo.js';
+import { CAPITALS, TRAINS } from '../data.js';
 import assert from 'node:assert/strict';
 import {
   MISSIONS, getCareer, getRank, scoreRun, medalFor, missionConfig,
-  missionUnlocked, recordRun, getLeaderboard, saveJourneySnapshot,
+  missionUnlocked, recordRun, getLeaderboard, saveJourneySnapshot, buildConsistProfile,
   loadJourneySnapshot, clearJourneySnapshot, makeJourneySnapshot
 } from '../progression.js';
 
@@ -22,6 +24,10 @@ test('mission catalogue is unique and every mission has a complete route config'
     assert.equal(cfg.to, m.to);
     assert.equal(cfg.junctions, false);
     assert.equal(cfg.kavach, true);
+    assert.ok(CAPITALS[m.from] && CAPITALS[m.to], 'unknown capital in ' + m.id);
+    const train = TRAINS.find(t => t.id === m.train);
+    assert.ok(train, 'unknown train in ' + m.id);
+    assert.ok(findRoute(m.from, m.to, train.gauge === 'narrow' ? 'narrow' : 'broad'), 'no rail path in ' + m.id);
   }
   assert.equal(missionConfig('missing'), null);
 });
@@ -77,4 +83,15 @@ test('journey checkpoint is validated, versioned and cleared safely', () => {
 test('snapshot builder excludes free-roam and junction-diversion sessions', () => {
   assert.equal(makeJourneySnapshot({ attract: false, cfg: { free: true }, st: {} }), null);
   assert.equal(makeJourneySnapshot({ attract: false, cfg: { junctions: true }, st: {} }), null);
+});
+
+test('custom consist clamps coach counts and applies a heavier-rake performance penalty', () => {
+  const base = { cars: 8, acc: 0.8, brake: 1, gauge: 'broad' };
+  const short = buildConsistProfile(base, 4);
+  const long = buildConsistProfile(base, 18);
+  assert.equal(short.coachCount, 4);
+  assert.equal(long.coachCount, 18);
+  assert.ok(short.acc > long.acc);
+  assert.ok(short.brake > long.brake);
+  assert.equal(buildConsistProfile({ ...base, gauge: 'narrow' }, 20).coachCount, 8);
 });
