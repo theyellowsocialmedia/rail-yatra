@@ -43,4 +43,4 @@ This creates meaningful coordination without requiring a huge open world or high
 
 ## Current implementation boundary
 
-The current branch adds offline mission/career progression, local leaderboard, station checkpoints for fixed routes, and custom coach/wagon count with mass-sensitive acceleration/braking. It does **not** implement online matchmaking, remote leaderboards, accounts, WebSocket transport or server authority. Those require a backend and must not be simulated with fake online UI.
+The current branch adds offline mission/career progression, local leaderboard, station checkpoints for fixed routes, and custom single/double-heading locomotive consists and coach/wagon counts with mass-sensitive acceleration/braking. It does **not** implement online matchmaking, remote leaderboards, accounts, WebSocket transport or server authority. Those require a backend and must not be simulated with fake online UI.
