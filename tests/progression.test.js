@@ -105,4 +105,9 @@ test('new screens and controls are present and reachable from the home menu', ()
   }
   for (const screen of ['missions','career','yard','leaderboard']) assert.ok(main.includes("'" + screen + "'"), 'screen not wired: ' + screen);
   assert.ok(html.includes('main.js'));
+  assert.ok(html.includes('id=\"edgeFlash\"'));
+  assert.ok(html.includes('.edge-flash.danger'));
+  assert.ok(main.includes('function flashMeta'));
+  assert.ok(main.includes("% 7"));
+  assert.ok(main.includes('Coach seat') && main.includes('Door view') && main.includes('Flyby'));
 });
