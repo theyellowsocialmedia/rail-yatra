@@ -102,3 +102,10 @@ export function makeJourneySnapshot(session) {
     maxOver: session.maxOver, emgCount: session.emgCount, passengers: session.passengers
   };
 }
+
+export function buildConsistProfile(baseDef, requestedCount) {
+  const max = baseDef.gauge === 'narrow' ? 8 : 20;
+  const coachCount = Math.round(clamp(Number(requestedCount) || baseDef.cars || 3, 3, max));
+  const massRatio = (Number(baseDef.cars) || coachCount) / coachCount;
+  return { coachCount, acc: (Number(baseDef.acc) || 0) * clamp(massRatio, 0.45, 1.35), brake: (Number(baseDef.brake) || 0) * clamp(massRatio, 0.5, 1.25) };
+}
