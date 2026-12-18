@@ -364,8 +364,8 @@ class Session {
     this.pilotLogic(dt);
     // ----- scoring -----
     if (!this.attract) {
-      if (kmh > limit + 3) { this.overT += dt; this.maxOver = Math.max(this.maxOver, kmh - limit); if (this.overT > 1.5) { this.earn -= dt * 8 * (kmh - limit) / 5; this.happy -= dt * 0.4; this.toast(`Over the speed limit of ${limit} km/h`, 'warn', 1.2); } }
-      else this.overT = 0;
+      if (kmh > limit + 3) { this.overT += dt; this.maxOver = Math.max(this.maxOver, kmh - limit); if (this.overT > 1.5) { if (!this._metaOverspeed) flashMeta('warning'); this._metaOverspeed = true; this.earn -= dt * 8 * (kmh - limit) / 5; this.happy -= dt * 0.4; this.toast(`Over the speed limit of ${limit} km/h`, 'warn', 1.2); } }
+      else { this.overT = 0; this._metaOverspeed = false; }
       if (a < -1.25 && !this.emg) this.happy -= dt * 1.2;
       this.happy = clamp(this.happy, 0, 100);
     }
@@ -387,7 +387,7 @@ class Session {
     const T = this.track; const sigs = T.signals;
     while (this.sigIdx < sigs.length && sigs[this.sigIdx].s < this.s) {
       const sg = sigs[this.sigIdx];
-      if (sg.aspect === 'R' && !this.attract) { this.spads++; this.earn -= 1500; this.happy -= 10; this.toast('Signal passed at danger. ₹1,500 fine', 'bad', 4); }
+      if (sg.aspect === 'R' && !this.attract) { this.spads++; this.earn -= 1500; this.happy -= 10; flashMeta('danger'); this.toast('Signal passed at danger. ₹1,500 fine', 'bad', 4); }
       this.sigIdx++;
     }
     const win = sigs.slice(this.sigIdx, this.sigIdx + 6);
@@ -477,7 +477,7 @@ class Session {
   pilotLogic(dt) {
     if (this.attract || this.phase === 'done') return;
     if (this.phase === 'run' && this.v > 0.5) this.energy = Math.max(0, this.energy - dt * 0.2);
-    if (this.energy < 35 && this.t - this.tiredMsg > 90) { this.tiredMsg = this.t; this.toast(this.energy < 15 ? 'You are exhausted. Answer the vigilance checks, and buy food at the next stop.' : 'You are getting tired. Buy chai or a samosa at the next stop.', 'warn', 6); }
+    if (this.energy < 35 && this.t - this.tiredMsg > 90) { this.tiredMsg = this.t; flashMeta(this.energy < 15 ? 'danger' : 'warning'); this.toast(this.energy < 15 ? 'You are exhausted. Answer the vigilance checks, and buy food at the next stop.' : 'You are getting tired. Buy chai or a samosa at the next stop.', 'warn', 6); }
     // vigilance control device: a tired pilot must acknowledge it, or the train brakes itself
     if (this.vcdDue) {
       if (this.t > this.vcdDue) { this.vcdDue = 0; this.vcdAt = this.t + 25; this.emg = true; this.lever = -6; this.earn -= 300; this.happy -= 6; this.toast('No response to the vigilance check. Emergency brakes applied. −₹300', 'bad', 5); }
@@ -691,7 +691,12 @@ function releaseAI(a) { a.busy = false; scene.remove(a.group); }
 const hud = {
   set(id, v) { const e = $(id); if (e && e.textContent !== v) e.textContent = v; },
 };
-let msgTimer = 0;
+let msgTimer = 0, metaFlashTimer = 0;
+function flashMeta(kind = 'warning') {
+  const edge = $('edgeFlash'); if (!edge) return;
+  edge.className = 'edge-flash ' + (kind === 'danger' ? 'danger' : 'warning') + ' on';
+  clearTimeout(metaFlashTimer); metaFlashTimer = setTimeout(() => edge.classList.remove('on'), 560);
+}
 function showMsg(t, kind) { const m = $('hMsg'); m.className = 'msg on ' + (kind === 'warn' ? 'warn' : kind === 'bad' ? 'bad' : ''); $('hMsgT').textContent = t; clearTimeout(msgTimer); }
 function arc(a0, a1, r = 80) {
   const p = a => { const t = (135 + a * 270) * Math.PI / 180; return [95 + r * Math.cos(t), 95 + r * Math.sin(t)]; };
@@ -890,7 +895,7 @@ function action(code) {
   switch (code) {
     case 'KeyW': case 'ArrowUp': if (S.emg) break; S.lever = Math.min(8, S.lever + 1); if (S.doors && S.lever > 0) S.toast('Close the doors before taking power', 'warn', 2); break;
     case 'KeyS': case 'ArrowDown': S.lever = Math.max(-6, S.lever - 1); break;
-    case 'KeyE': S.emg = true; S.lever = -6; if (S.v > 5) { S.emgCount++; S.earn -= 300; S.happy -= 8; S.toast('Emergency brake applied', 'bad', 3); } break;
+    case 'KeyE': S.emg = true; S.lever = -6; flashMeta('danger'); if (S.v > 5) { S.emgCount++; S.earn -= 300; S.happy -= 8; S.toast('Emergency brake applied', 'bad', 3); } break;
     case 'Space': S.horn = true; break;
     case 'KeyH': S.light = !S.light; break;
     case 'KeyR': S.wipers = !S.wipers; break;
