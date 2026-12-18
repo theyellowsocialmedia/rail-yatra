@@ -4,6 +4,7 @@ import { findRoute, edgePoints, neighbours, EDGE_INFO, clamp, lerp, smooth, rng 
 import { Track, LOOP, DOWN } from './track.js';
 import { World } from './world.js';
 import { buildTrain } from './train.js';
+import { MISSIONS, getCareer, getRank, missionConfig, missionUnlocked, recordRun, getLeaderboard, saveJourneySnapshot, loadJourneySnapshot, clearJourneySnapshot, makeJourneySnapshot } from './progression.js';
 
 const $ = id => document.getElementById(id);
 const fmtMoney = v => (v < 0 ? '−₹ ' : '₹ ') + Math.abs(Math.round(v)).toLocaleString('en-IN');
@@ -211,7 +212,10 @@ const CAPFACT = {
 
 class Session {
   constructor(cfg) {
-    this.cfg = cfg; this.def = TRAINS.find(t => t.id === cfg.train) || TRAINS[1];
+    const baseDef = TRAINS.find(t => t.id === cfg.train) || TRAINS[1];
+    const coachCount = Math.round(clamp(Number(cfg.coachCount) || baseDef.cars, 3, baseDef.gauge === 'narrow' ? 8 : 20));
+    const massRatio = baseDef.cars / coachCount;
+    this.cfg = { ...cfg, coachCount }; this.def = { ...baseDef, cars: coachCount, acc: baseDef.acc * clamp(massRatio, 0.45, 1.35), brake: baseDef.brake * clamp(massRatio, 0.5, 1.25) };
     this.gauge = this.def.gauge === 'narrow' ? 'narrow' : 'broad';
     this.attract = !!cfg.attract;
     this.dest = cfg.free ? null : cfg.to;
@@ -354,6 +358,10 @@ class Session {
     this.signalLogic(prevS);
     // ----- stations -----
     this.stationLogic(dt, prevS);
+    if (!this.attract && this.phase === 'stopped' && this.st && this._lastCheckpoint !== this.st.idx) {
+      const checkpoint = makeJourneySnapshot(this);
+      if (checkpoint && saveJourneySnapshot(checkpoint)) this._lastCheckpoint = this.st.idx;
+    }
     this.pilotLogic(dt);
     // ----- scoring -----
     if (!this.attract) {
@@ -904,9 +912,9 @@ $('hPause').onclick = () => togglePause();
 }
 
 // ===================== SCREENS =====================
-const screens = ['loading', 'home', 'shed', 'plan', 'help', 'hud', 'pause', 'summary'];
+const screens = ['loading', 'home', 'shed', 'plan', 'missions', 'career', 'yard', 'leaderboard', 'help', 'hud', 'pause', 'summary'];
 function show(id, keep = []) { for (const s of screens) $(s).classList.toggle('on', s === id || keep.includes(s)); }
-document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const g = b.dataset.go; show(g); if (g === 'shed') renderShed(); if (g === 'plan') renderPlan(); }));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { const g = b.dataset.go; show(g); if (g === 'shed') renderShed(); if (g === 'plan') renderPlan(); if (g === 'missions') renderMissions(); if (g === 'career') renderCareer(); if (g === 'yard') renderYard(); if (g === 'leaderboard') renderLeaderboard(); }));
 
 let S = null, paused = false, attract = null;
 function togglePause() {
@@ -926,7 +934,11 @@ function endJourney() {
   S.ended = true; S.lever = 0; S.horn = false; S.vcdDue = 0;
   const stars = 1 + (S.onTime >= Math.max(1, S.halts - 1) ? 1 : 0) + (S.spads === 0 && S.happy > 70 ? 1 : 0);
   const total = Math.max(0, store.get('earn', 1500) + S.earn); store.set('earn', total); store.set('trips', store.get('trips', 0) + 1);
-  const st = S.st; $('sumHi').textContent = st.hi || ''; $('sumEn').textContent = st.name.toUpperCase();
+  const st = S.st;
+  const result = recordRun({ route: `${S.from} → ${S.dest || st.name}`, train: S.def.name, distanceKm: S.s / 1000, earned: S.earn, happy: S.happy, spads: S.spads, onTime: S.onTime, perfect: S.perfect, emgCount: S.emgCount, maxOver: S.maxOver, overspeedSeconds: S.overT }, S.cfg.missionId || null);
+  clearJourneySnapshot();
+  $('sumCareer').textContent = `Career +${result.score.toLocaleString('en-IN')} XP · ${result.rank.name}${S.cfg.missionId ? ` · ${result.medal === 'none' ? 'No medal this time' : result.medal.toUpperCase() + ' medal'}` : ''}`;
+  $('sumHi').textContent = st.hi || ''; $('sumEn').textContent = st.name.toUpperCase();
   $('sumStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   const cells = [[fmtMoney(S.earn + S.spent), 'Earned this trip'], [fmtMoney(S.spent), 'Spent at stalls'], [fmtMoney(total), 'Wallet now'], [`${S.onTime} of ${S.halts}`, 'Stops on time'], [String(S.perfect), 'Perfect stops'], [Math.round(S.happy) + '%', 'Passengers happy'], [String(S.spads), 'Signals passed at red'], [Math.round(S.maxOver) + ' km/h', 'Worst overspeed'], [fmtDur(S.t), 'Driving time'], [(S.s / 1000).toFixed(1) + ' km', 'Track driven']];
   const g = $('sumGrid'); g.innerHTML = ''; for (const [v, l] of cells) { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = v; const s = document.createElement('small'); s.textContent = l; d.append(b, s); g.appendChild(d); }
@@ -985,7 +997,7 @@ const MX = l => (l - 67.5) * 30 + 20, MY = l => (37.6 - l) * 31 + 20;
 function renderPlan() {
   if (!isOwned(selTrain)) selTrain = store.get('train', 'mail');
   const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1]; const narrow = t.gauge === 'narrow';
-  $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
+  $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h · ${plan.coachCount || t.cars} ${t.freight ? 'wagons' : 'coaches'}`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
   const caps = Object.keys(CAPITALS).filter(c => CAPITALS[c].kind !== 'X').sort();
   for (const [id, key] of [['fromSel', 'from'], ['toSel', 'to']]) {
     const s = $(id); s.innerHTML = ''; for (const c of caps) { const o = document.createElement('option'); o.value = c; o.textContent = `${c}, ${CAPITALS[c].state}`; s.appendChild(o); } s.value = plan[key];
@@ -1037,6 +1049,45 @@ function renderPlan() {
   $('startBtn').onclick = () => { if (!r) return; store.set('plan', plan); startJourney({ train: t.id, ...plan, stops: { ...plan.stops } }); };
   drawMap(r ? r.path : [], narrow);
 }
+function renderMissions() {
+  const career = getCareer(), root = $('missionGrid'); root.innerHTML = '';
+  $('missionProgress').textContent = `${MISSIONS.filter(m => career.medals?.[m.id] && career.medals[m.id] !== 'none').length} / ${MISSIONS.length} missions earned a medal`;
+  for (const m of MISSIONS) {
+    const unlocked = missionUnlocked(m.id, career), medal = career.medals?.[m.id] || '—';
+    const b = document.createElement('button'); b.className = 'mission-card' + (unlocked ? '' : ' locked'); b.disabled = !unlocked;
+    const h = document.createElement('div'); h.className = 'mission-art'; h.textContent = m.subtitle;
+    const title = document.createElement('b'); title.textContent = m.title;
+    const desc = document.createElement('p'); desc.textContent = m.description;
+    const meta = document.createElement('small'); meta.textContent = `${m.from} → ${m.to} · ${m.weather} · ${medal === '—' ? (unlocked ? 'Ready to drive' : 'Locked · earn a medal in the previous mission') : medal.toUpperCase() + ' medal'}`;
+    b.append(h,title,desc,meta); b.addEventListener('click', () => { const cfg = missionConfig(m.id); if (cfg) startJourney(cfg); }); root.appendChild(b);
+  }
+}
+function renderCareer() {
+  const c = getCareer(), r = getRank(c.xp); $('careerRank').textContent = r.name; $('careerGrade').textContent = r.grade;
+  $('careerXp').textContent = c.xp.toLocaleString('en-IN'); $('careerTrips').textContent = c.trips.toLocaleString('en-IN');
+  $('careerKm').textContent = c.distanceKm.toFixed(1) + ' km'; $('careerStops').textContent = c.perfectStops.toLocaleString('en-IN');
+  $('careerNext').textContent = r.next ? `${Math.max(0, r.next - c.xp).toLocaleString('en-IN')} XP to next rank` : 'Highest rank achieved';
+  const medals = MISSIONS.filter(m => c.medals?.[m.id] && c.medals[m.id] !== 'none').length; $('careerMedals').textContent = `${medals} / ${MISSIONS.length}`;
+  const recent = $('careerRecent'); recent.innerHTML = '';
+  for (const run of c.runs.slice(0, 6)) { const row = document.createElement('div'); row.className = 'career-row'; const name = document.createElement('b'); name.textContent = run.route; const detail = document.createElement('small'); detail.textContent = `${run.train} · ${run.score.toLocaleString('en-IN')} XP · ${run.medal === 'none' ? 'Free run' : run.medal + ' medal'}`; row.append(name,detail); recent.appendChild(row); }
+  if (!c.runs.length) recent.textContent = 'Complete a journey to start your career record.';
+}
+function renderLeaderboard() {
+  const rows = getLeaderboard(), root = $('leaderRows'); root.innerHTML = '';
+  if (!rows.length) { root.textContent = 'No scores yet. Complete a journey to set the first record.'; return; }
+  rows.forEach((entry, i) => { const row = document.createElement('div'); row.className = 'leader-row'; const rank = document.createElement('b'); rank.textContent = '#' + (i + 1); const name = document.createElement('span'); name.textContent = entry.route; const score = document.createElement('strong'); score.textContent = entry.score.toLocaleString('en-IN'); row.append(rank,name,score); root.appendChild(row); });
+}
+function renderYard() {
+  const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1], narrow = t.gauge === 'narrow';
+  const input = $('coachCount'), count = Math.round(clamp(Number(plan.coachCount) || t.cars, 3, narrow ? 8 : 20));
+  input.max = String(narrow ? 8 : 20); input.value = String(count); $('coachValue').textContent = `${count} ${t.freight ? 'wagons' : 'coaches'}`;
+  $('yardTrainName').textContent = t.name; $('yardTrainInfo').textContent = `${t.info} · ${t.max} km/h`; $('yardCoachNote').textContent = `One ${t.short} locomotive with ${count} ${t.freight ? 'freight wagons' : 'coaches'}. More load reduces acceleration and braking performance in the simulation.`;
+  $('coachCount').oninput = () => { $('coachValue').textContent = `${$('coachCount').value} ${t.freight ? 'wagons' : 'coaches'}`; $('yardCoachNote').textContent = `One ${t.short} locomotive with ${$('coachCount').value} ${t.freight ? 'freight wagons' : 'coaches'}. More load reduces acceleration and braking performance in the simulation.`; };
+  $('yardApply').onclick = () => { plan.coachCount = Number($('coachCount').value); store.set('plan', plan); $('yardSaved').textContent = 'Rake saved. It will be used for your next journey.'; };
+}
+$('careerRefresh').onclick = renderCareer;
+$('leaderRefresh').onclick = renderLeaderboard;
+
 function drawMap(path, narrow) {
   const svg = $('map'); const P = a => `${MX(a[0]).toFixed(1)},${MY(a[1]).toFixed(1)}`;
   const poly = pts => 'M' + pts.map(P).join('L') + 'Z';
@@ -1064,7 +1115,7 @@ function drawMap(path, narrow) {
 }
 
 // ===================== FLOW =====================
-async function startJourney(cfg) {
+async function startJourney(cfg, resumeData = null) {
   sound.init();
   if (sound.ctx && sound.ctx.state === 'suspended') sound.ctx.resume();
   show('loading'); $('loadText').textContent = 'Laying the track'; $('loadBar').style.width = '5%';
@@ -1072,12 +1123,27 @@ async function startJourney(cfg) {
   if (attract) { attract.dispose(); attract = null; }
   if (S) { S.dispose(); S = null; }
   hideJunction(); paused = false;
+  if (!resumeData) clearJourneySnapshot();
   const sess = new Session(cfg);
+  if (resumeData) {
+    while (!sess.track.finished && sess.track.length < resumeData.s + 5000 && sess.plan.length) sess.appendNext();
+    if (sess.dest && !sess.plan.length && sess.lastCap() === sess.dest && !sess.track.finished) { sess.track.finish(); sess.afterAppend(); }
+    sess.s = resumeData.s; sess.t = resumeData.t || 0; sess.v = 0; sess.lever = 0; sess.brake = 0.4;
+    sess.earn = resumeData.earn || 0; sess.spent = resumeData.spent || 0; sess.energy = resumeData.energy ?? 100; sess.happy = resumeData.happy ?? 100;
+    sess.spads = resumeData.spads || 0; sess.onTime = resumeData.onTime || 0; sess.halts = resumeData.halts || 0; sess.perfect = resumeData.perfect || 0;
+    sess.maxOver = resumeData.maxOver || 0; sess.emgCount = resumeData.emgCount || 0; sess.passengers = resumeData.passengers || sess.passengers;
+    sess.stIdx = Math.min(resumeData.stIdx ?? resumeData.stationIndex, sess.track.stations.length - 1);
+    sess.st = sess.track.stations[resumeData.stationIndex] || sess.track.stations[sess.stIdx];
+    if (sess.st) { sess.st.arrived = true; sess.st.served = true; }
+    sess.phase = 'stopped'; sess.doors = false; sess.dwell = 0; sess.computeDue();
+    sess.world.update(sess.s);
+  }
   applyEnv(cfg.time, cfg.weather); rain.visible = cfg.weather === 'Monsoon';
   // build the chunks around the start
   let i = 0; const need = 6;
   while (!sess.world.ready(sess.s) && i < 40) { sess.world.update(sess.s); i++; $('loadBar').style.width = Math.min(95, 5 + i * 15) + '%'; $('loadText').textContent = ['Laying the track', 'Raising the hills', 'Filling the rivers', 'Opening the stations', 'Painting the signals', 'Waking the passengers'][Math.min(5, i - 1)]; await new Promise(r => requestAnimationFrame(r)); }
   S = sess; S.placeTrain(); S.updateCamera(1);
+  if (resumeData) S.toast(`Journey resumed at ${S.st?.name || 'the last checkpoint'}. Press D to board and continue.`, 'ok', 6);
   buildProgress(S);
   show('hud');
   S.toast(`${S.track.stations[0].name}. Doors open, boarding.`, 'ok', 5);
@@ -1088,8 +1154,10 @@ function goHome() {
   startAttract(); show('home'); refreshHome();
 }
 function refreshHome() {
-  const e = store.get('earn', 1500), trips = store.get('trips', 0);
-  $('homeEarn').textContent = fmtMoney(e); $('homeLevel').textContent = trips >= 10 ? 'Grade I' : trips >= 3 ? 'Grade II' : 'Grade III';
+  const e = store.get('earn', 1500), career = getCareer(), rank = getRank(career.xp);
+  $('homeEarn').textContent = fmtMoney(e); $('homeLevel').textContent = rank.grade === 'Trainee' ? 'Trainee' : rank.name;
+  const checkpoint = loadJourneySnapshot(); $('continueBtn').hidden = !checkpoint;
+  if (checkpoint) $('continueMeta').textContent = `${checkpoint.cfg.from} → ${checkpoint.cfg.to} · saved at ${checkpoint.cfg.time || 'last stop'}`;
 }
 function startAttract() {
   if (attract) { attract.dispose(); attract = null; }
@@ -1100,6 +1168,7 @@ function startAttract() {
   applyEnv(r[3], 'Clear'); rain.visible = false;
   for (let i = 0; i < 8; i++) attract.world.update(attract.s);
 }
+$('continueBtn').onclick = () => { const checkpoint = loadJourneySnapshot(); if (checkpoint) startJourney(checkpoint.cfg, checkpoint); };
 $('quickRide').onclick = () => startJourney({ train: 'vb', from: 'Mumbai', to: 'Hyderabad', time: 'Morning', weather: 'Monsoon', long: false, junctions: true, kavach: true });
 $('freeRoam').onclick = () => startJourney({ train: !isOwned(selTrain) ? 'mail' : selTrain === 'ks' || selTrain === 'dhr' || selTrain === 'nmr' ? 'raj' : selTrain, from: 'New Delhi', to: null, free: true, time: 'Morning', weather: 'Clear', long: false, junctions: true, kavach: true });
 
