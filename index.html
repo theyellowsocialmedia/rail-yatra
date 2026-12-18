@@ -29,12 +29,20 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outlin
 .hi{font-family:Mukta,sans-serif}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .screen{position:fixed;inset:0;display:none;z-index:5}
-.screen.on{display:block}
+ .screen.on{display:block}
+.edge-flash{position:fixed;inset:0;z-index:24;pointer-events:none;opacity:0;transition:opacity .12s}
+.edge-flash.danger{box-shadow:inset 0 0 74px 18px rgba(226,59,46,.78)}
+.edge-flash.warning{box-shadow:inset 0 0 68px 16px rgba(242,140,40,.68)}
+.edge-flash.on{opacity:1;animation:edgePulse .56s ease-out forwards}
+@keyframes edgePulse{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+.msg{background:rgba(12,26,48,.96);border:1px solid var(--line);border-left:4px solid var(--yellow);box-shadow:0 10px 34px rgba(0,0,0,.4);backdrop-filter:blur(10px)}
+.msg.warn{border-left-color:var(--amber)}.msg.bad{border-left-color:var(--red)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="edgeFlash" class="edge-flash" aria-hidden="true"></div>
 
 <!-- ============ LOADING ============ -->
 <style>
