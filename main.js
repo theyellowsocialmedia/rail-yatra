@@ -1116,7 +1116,7 @@ function renderYard() {
   input.max = String(narrow ? 8 : 20); input.value = String(count); $('coachValue').textContent = count + ' ' + (t.freight ? 'wagons' : 'coaches');
   engineInput.value = String(engines); engineInput.disabled = !enginesAllowed;
   $('yardTrainName').textContent = t.name; $('yardTrainInfo').textContent = t.info + ' · ' + t.max + ' km/h';
-  const updateNote = () => { $('yardCoachNote').textContent = engines + ' locomotive' + (engines === 1 ? '' : 's') + ' + ' + input.value + ' ' + (t.freight ? 'freight wagons' : 'coaches') + '. A second locomotive adds power and weight; longer rakes reduce acceleration and braking.'; };
+  const updateNote = () => { const n = Number(engineInput.value); $('yardCoachNote').textContent = n + ' locomotive' + (n === 1 ? '' : 's') + ' + ' + input.value + ' ' + (t.freight ? 'freight wagons' : 'coaches') + '. A second locomotive adds power and weight; longer rakes reduce acceleration and braking.'; };
   updateNote();
   input.oninput = () => { $('coachValue').textContent = input.value + ' ' + (t.freight ? 'wagons' : 'coaches'); updateNote(); };
   engineInput.onchange = () => { plan.engineCount = Number(engineInput.value); updateNote(); };
