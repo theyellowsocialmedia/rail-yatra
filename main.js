@@ -214,7 +214,7 @@ class Session {
   constructor(cfg) {
     const baseDef = TRAINS.find(t => t.id === cfg.train) || TRAINS[1];
     const consist = buildConsistProfile(baseDef, cfg.coachCount);
-    this.cfg = { ...cfg, coachCount: consist.coachCount }; this.def = { ...baseDef, cars: consist.coachCount, acc: consist.acc, brake: consist.brake };
+    this.cfg = { ...cfg, coachCount: consist.coachCount, engineCount: consist.engineCount }; this.def = { ...baseDef, cars: consist.coachCount, acc: consist.acc, brake: consist.brake };
     this.gauge = this.def.gauge === 'narrow' ? 'narrow' : 'broad';
     this.attract = !!cfg.attract;
     this.dest = cfg.free ? null : cfg.to;
@@ -230,6 +230,7 @@ class Session {
     this.world = new World(scene, this.track, this.def, { time: cfg.time, weather: cfg.weather });
     // train
     this.cars = buildTrain(this.def, this.gauge === 'narrow');
+    if (consist.engineCount === 2) { const rear = buildTrain({ ...this.def, cars: 0 }, this.gauge === 'narrow')[0]; rear.flip = true; this.cars.push(rear); }
     this.trainGroup = new THREE.Group(); for (const c of this.cars) { c.group.rotation.order = 'YZX'; this.trainGroup.add(c.group); c.group.traverse(o => { if (o.isMesh) o.castShadow = true; }); }
     scene.add(this.trainGroup);
     // state
@@ -602,7 +603,7 @@ class Session {
       const a = T.pose(center + c.len * 0.34), b = T.pose(center - c.len * 0.34);
       const dx = a.x - b.x, dz = a.z - b.z, dy = a.y - b.y; const hd = Math.hypot(dx, dz);
       c.group.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-      c.group.rotation.set(0, -Math.atan2(dz, dx), Math.atan2(dy, hd));
+      c.group.rotation.set(0, -Math.atan2(dz, dx) + (c.flip ? Math.PI : 0), Math.atan2(dy, hd));
       off += c.len + 0.9;
     }
     this.trainLen = off;
@@ -1026,7 +1027,8 @@ function renderPlan() {
   if (!isOwned(selTrain)) selTrain = store.get('train', 'mail');
   const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1]; const narrow = t.gauge === 'narrow';
   plan.coachCount = Math.round(clamp(Number(plan.coachCount) || t.cars, 3, narrow ? 8 : 20));
-  $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h · ${plan.coachCount || t.cars} ${t.freight ? 'wagons' : 'coaches'}`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
+  plan.engineCount = narrow || t.loco === 'emu' ? 1 : Math.round(clamp(Number(plan.engineCount) || 1, 1, 2));
+  $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h · ${plan.engineCount} ${plan.engineCount === 1 ? 'loco' : 'locos'} · ${plan.coachCount} ${t.freight ? 'wagons' : 'coaches'}`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
   const caps = Object.keys(CAPITALS).filter(c => CAPITALS[c].kind !== 'X').sort();
   for (const [id, key] of [['fromSel', 'from'], ['toSel', 'to']]) {
     const s = $(id); s.innerHTML = ''; for (const c of caps) { const o = document.createElement('option'); o.value = c; o.textContent = `${c}, ${CAPITALS[c].state}`; s.appendChild(o); } s.value = plan[key];
