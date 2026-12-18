@@ -632,13 +632,30 @@ class Session {
       const p = T.pose(this.ts.s); const nx = Math.sin(p.h), nz = -Math.cos(p.h); const g = T.ground(this.ts.s, this.ts.o);
       camera.position.set(p.x + nx * this.ts.o, Math.max(g.y, p.y - 0.5) + 2.2, p.z + nz * this.ts.o);
       const lp = loco.position; camera.lookAt(lp.x, lp.y + 2.5, lp.z); camera.fov = 45;
-    } else {
+    } else if (this.cam === 3) {
       const p = T.pose(this.s - 60); const lp = loco.position;
       camera.position.lerp(new THREE.Vector3(p.x, p.y + 150, p.z), 1 - Math.exp(-dt * 3)); camera.lookAt(lp.x, lp.y, lp.z); camera.fov = 50;
+    } else if (this.cam === 4 || this.cam === 5) {
+      const ci = this.cam === 4 ? Math.min(this.cars.length - 1, Math.max(1, Math.floor(this.cars.length * 0.55))) : Math.min(1, this.cars.length - 1);
+      const coach = this.cars[ci]; coach.group.updateMatrixWorld(true);
+      if (this.cam === 4) {
+        camera.position.copy(coach.group.localToWorld(new THREE.Vector3(0, 2.05, -0.62)));
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.02, -Math.PI / 2, 0, 'YXZ'));
+        camera.quaternion.copy(coach.group.getWorldQuaternion(new THREE.Quaternion())).multiply(q); camera.fov = 62;
+      } else {
+        camera.position.copy(coach.group.localToWorld(new THREE.Vector3(0, 1.9, -1.48)));
+        camera.quaternion.copy(coach.group.getWorldQuaternion(new THREE.Quaternion())); camera.fov = 68;
+      }
+    } else {
+      if (!this.flybyS || this.s > this.flybyS + this.trainLen + 30) this.flybyS = this.s + 320;
+      const p = T.pose(this.flybyS); const side = this.gauge === 'narrow' ? 12 : DOWN - 12; const g = T.ground(this.flybyS, side);
+      const nx = Math.sin(p.h), nz = -Math.cos(p.h);
+      camera.position.lerp(new THREE.Vector3(p.x + nx * side, g.y + 5, p.z + nz * side), 1 - Math.exp(-dt * 2.8));
+      camera.lookAt(loco.position.x, loco.position.y + 2, loco.position.z); camera.fov = 48;
     }
     camera.updateProjectionMatrix();
   }
-  get camName() { return ['Cab', 'Chase', 'Trackside', 'Bird'][this.cam]; }
+  get camName() { return ['Cab', 'Chase', 'Trackside', 'Bird', 'Coach seat', 'Door view', 'Flyby'][this.cam] || 'Chase'; }
   toast(text, kind = 'ok', sec = 3) { if (this.attract) return; showMsg(text, kind); this.msgUntil = performance.now() + sec * 1000; }
 }
 
@@ -880,7 +897,7 @@ function action(code) {
     case 'KeyX': S.sand = 8; break;
     case 'KeyD': S.toggleDoors(); break;
     case 'KeyV': S.ackVigilance(); break;
-    case 'KeyC': S.cam = (S.cam + 1) % 4; S.ts = null; break;
+    case 'KeyC': S.cam = (S.cam + 1) % 7; S.ts = null; S.flybyS = null; break;
     case 'KeyT': S.mul = S.mul === 1 ? 2 : S.mul === 2 ? 4 : 1; S.toast(S.mul === 1 ? 'Normal time' : `Time ×${S.mul}`, 'ok', 2); break;
     case 'KeyZ': if (S.phase !== 'run' && !S.auto) { S.toast('Autopilot works once you are moving', 'warn', 2); break; } S.auto = !S.auto; S.toast(S.auto ? 'Autopilot on. It hands back 1.5 km before your next stop.' : 'Autopilot off', 'ok', 3); break;
     case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': { const i = +code.slice(-1) - 1; if (S.decision && S.decision.list[i]) S.choose(S.decision.list[i].to); break; }
