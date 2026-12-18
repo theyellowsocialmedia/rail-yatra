@@ -213,9 +213,8 @@ const CAPFACT = {
 class Session {
   constructor(cfg) {
     const baseDef = TRAINS.find(t => t.id === cfg.train) || TRAINS[1];
-    const coachCount = Math.round(clamp(Number(cfg.coachCount) || baseDef.cars, 3, baseDef.gauge === 'narrow' ? 8 : 20));
-    const massRatio = baseDef.cars / coachCount;
-    this.cfg = { ...cfg, coachCount }; this.def = { ...baseDef, cars: coachCount, acc: baseDef.acc * clamp(massRatio, 0.45, 1.35), brake: baseDef.brake * clamp(massRatio, 0.5, 1.25) };
+    const consist = buildConsistProfile(baseDef, cfg.coachCount);
+    this.cfg = { ...cfg, coachCount: consist.coachCount }; this.def = { ...baseDef, cars: consist.coachCount, acc: consist.acc, brake: consist.brake };
     this.gauge = this.def.gauge === 'narrow' ? 'narrow' : 'broad';
     this.attract = !!cfg.attract;
     this.dest = cfg.free ? null : cfg.to;
