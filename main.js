@@ -1003,6 +1003,7 @@ const MX = l => (l - 67.5) * 30 + 20, MY = l => (37.6 - l) * 31 + 20;
 function renderPlan() {
   if (!isOwned(selTrain)) selTrain = store.get('train', 'mail');
   const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1]; const narrow = t.gauge === 'narrow';
+  plan.coachCount = Math.round(clamp(Number(plan.coachCount) || t.cars, 3, narrow ? 8 : 20));
   $('pickName').textContent = t.name; $('pickInfo').textContent = `${t.info}, up to ${t.max} km/h · ${plan.coachCount || t.cars} ${t.freight ? 'wagons' : 'coaches'}`; $('pickSw').style.background = `linear-gradient(${t.main} 0 65%, ${t.band} 65%)`;
   const caps = Object.keys(CAPITALS).filter(c => CAPITALS[c].kind !== 'X').sort();
   for (const [id, key] of [['fromSel', 'from'], ['toSel', 'to']]) {
