@@ -2,6 +2,7 @@ import test from 'node:test';
 import { findRoute } from '../geo.js';
 import { CAPITALS, TRAINS } from '../data.js';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   MISSIONS, getCareer, getRank, scoreRun, medalFor, missionConfig,
   missionUnlocked, recordRun, getLeaderboard, saveJourneySnapshot, buildConsistProfile,
@@ -94,4 +95,12 @@ test('custom consist clamps coach counts and applies a heavier-rake performance 
   assert.ok(short.acc > long.acc);
   assert.ok(short.brake > long.brake);
   assert.equal(buildConsistProfile({ ...base, gauge: 'narrow' }, 20).coachCount, 8);
+});
+
+test('new screens and controls are present and reachable from the home menu', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../main.js', import.meta.url), 'utf8');
+  for (const id of ['missions','career','yard','leaderboard','continueBtn','missionGrid','careerXp','coachCount','leaderRows','sumCareer']) assert.match(html, new RegExp('id=[\"\\\\']' + id + '[\"\\\\']'));
+  for (const screen of ['missions','career','yard','leaderboard']) assert.match(main, new RegExp(\"'\" + screen + \"'\"));
+  assert.match(html, /progression\\.js/);
 });
