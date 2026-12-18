@@ -1,6 +1,6 @@
 // Offline support: the game shell is cached on install, sounds as they are first played.
-const CACHE = 'rail-yatra-v1';
-const SHELL = ['./', 'index.html', 'main.js', 'world.js', 'track.js', 'train.js', 'geo.js', 'data.js',
+const CACHE = 'rail-yatra-v2';
+const SHELL = ['./', 'index.html', 'main.js', 'progression.js', 'world.js', 'track.js', 'train.js', 'geo.js', 'data.js',
   'vendor/three.module.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'sounds/manifest.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
