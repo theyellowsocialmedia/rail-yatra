@@ -1111,10 +1111,16 @@ function renderLeaderboard() {
 function renderYard() {
   const t = TRAINS.find(x => x.id === selTrain) || TRAINS[1], narrow = t.gauge === 'narrow';
   const input = $('coachCount'), count = Math.round(clamp(Number(plan.coachCount) || t.cars, 3, narrow ? 8 : 20));
-  input.max = String(narrow ? 8 : 20); input.value = String(count); $('coachValue').textContent = `${count} ${t.freight ? 'wagons' : 'coaches'}`;
-  $('yardTrainName').textContent = t.name; $('yardTrainInfo').textContent = `${t.info} · ${t.max} km/h`; $('yardCoachNote').textContent = `One ${t.short} locomotive with ${count} ${t.freight ? 'freight wagons' : 'coaches'}. More load reduces acceleration and braking performance in the simulation.`;
-  $('coachCount').oninput = () => { $('coachValue').textContent = `${$('coachCount').value} ${t.freight ? 'wagons' : 'coaches'}`; $('yardCoachNote').textContent = `One ${t.short} locomotive with ${$('coachCount').value} ${t.freight ? 'freight wagons' : 'coaches'}. More load reduces acceleration and braking performance in the simulation.`; };
-  $('yardApply').onclick = () => { plan.coachCount = Number($('coachCount').value); store.set('plan', plan); $('yardSaved').textContent = 'Rake saved. It will be used for your next journey.'; };
+  const engineInput = $('engineCount'), enginesAllowed = !narrow && t.loco !== 'emu';
+  const engines = enginesAllowed ? Math.round(clamp(Number(plan.engineCount) || 1, 1, 2)) : 1;
+  input.max = String(narrow ? 8 : 20); input.value = String(count); $('coachValue').textContent = count + ' ' + (t.freight ? 'wagons' : 'coaches');
+  engineInput.value = String(engines); engineInput.disabled = !enginesAllowed;
+  $('yardTrainName').textContent = t.name; $('yardTrainInfo').textContent = t.info + ' · ' + t.max + ' km/h';
+  const updateNote = () => { $('yardCoachNote').textContent = engines + ' locomotive' + (engines === 1 ? '' : 's') + ' + ' + input.value + ' ' + (t.freight ? 'freight wagons' : 'coaches') + '. A second locomotive adds power and weight; longer rakes reduce acceleration and braking.'; };
+  updateNote();
+  input.oninput = () => { $('coachValue').textContent = input.value + ' ' + (t.freight ? 'wagons' : 'coaches'); updateNote(); };
+  engineInput.onchange = () => { plan.engineCount = Number(engineInput.value); updateNote(); };
+  $('yardApply').onclick = () => { plan.coachCount = Number(input.value); plan.engineCount = enginesAllowed ? Number(engineInput.value) : 1; store.set('plan', plan); $('yardSaved').textContent = 'Rake saved. It will be used for your next journey.'; };
 }
 $('careerRefresh').onclick = renderCareer;
 $('leaderRefresh').onclick = renderLeaderboard;
