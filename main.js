@@ -4,7 +4,7 @@ import { findRoute, edgePoints, neighbours, EDGE_INFO, clamp, lerp, smooth, rng 
 import { Track, LOOP, DOWN } from './track.js';
 import { World } from './world.js';
 import { buildTrain } from './train.js';
-import { MISSIONS, getCareer, getRank, missionConfig, missionUnlocked, recordRun, getLeaderboard, saveJourneySnapshot, loadJourneySnapshot, clearJourneySnapshot, makeJourneySnapshot } from './progression.js';
+import { MISSIONS, getCareer, getRank, missionConfig, missionUnlocked, recordRun, getLeaderboard, saveJourneySnapshot, loadJourneySnapshot, clearJourneySnapshot, makeJourneySnapshot, buildConsistProfile } from './progression.js';
 
 const $ = id => document.getElementById(id);
 const fmtMoney = v => (v < 0 ? '−₹ ' : '₹ ') + Math.abs(Math.round(v)).toLocaleString('en-IN');
