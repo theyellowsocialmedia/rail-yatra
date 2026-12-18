@@ -84,6 +84,11 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outlin
       <button class="mbtn primary" data-go="plan"><b>New journey</b><span>Pick a train and a route between capitals</span></button>
       <button class="mbtn" data-go="shed"><b>Train shed</b><span>22 trains, from Vande Bharat to the Kalka–Shimla toy train</span></button>
       <button class="mbtn" id="quickRide"><b>Quick ride</b><span>Try the Vande Bharat free: Mumbai up the Bhor Ghat</span></button>
+      <button class="mbtn" id="continueBtn" hidden><b>Continue journey</b><span id="continueMeta">Resume from your last station checkpoint</span></button>
+      <button class="mbtn" data-go="missions"><b>Mission board</b><span>Skill tests, medals and unlockable challenges</span></button>
+      <button class="mbtn" data-go="yard"><b>Train workshop</b><span>Build a custom rake and tune its handling</span></button>
+      <button class="mbtn" data-go="career"><b>Driver career</b><span>Ranks, experience, achievements and trip history</span></button>
+      <button class="mbtn" data-go="leaderboard"><b>Leaderboard</b><span>Your best scores on this device</span></button>
       <button class="mbtn" id="freeRoam"><b>Free roam</b><span>No destination. Choose a new line at every junction</span></button>
       <button class="mbtn" data-go="help"><b>How to drive</b><span>Controls, signals and stopping at platforms</span></button>
     </nav>
@@ -469,8 +474,98 @@ img,svg{-webkit-user-drag:none}
 </style>
 <section id="pause" class="screen modal"><div class="card"><h2>Paused</h2><p id="pauseInfo" style="color:var(--steel);margin:0"></p>
   <button class="bigbtn" id="resumeBtn">Resume</button><button class="ghost" id="soundBtn">Sound on</button><button class="ghost" id="restartBtn">Restart journey</button><button class="ghost" id="quitBtn">Quit to main menu</button></div></section>
-<section id="summary" class="screen modal"><div class="card"><div class="board" style="align-self:flex-start"><span class="hi" id="sumHi"></span><span class="en" id="sumEn" style="font-size:34px"></span></div><h2>Mission complete</h2><div class="stars" id="sumStars"></div><div class="sum" id="sumGrid"></div>
+<section id="summary" class="screen modal"><div class="card"><div class="board" style="align-self:flex-start"><span class="hi" id="sumHi"></span><span class="en" id="sumEn" style="font-size:34px"></span></div><h2>Journey complete</h2><div class="stars" id="sumStars"></div><p id="sumCareer" style="color:var(--yellow);margin:0"></p><div class="sum" id="sumGrid"></div>
   <button class="bigbtn" id="againBtn">Plan another journey</button><button class="ghost" id="homeBtn">Main menu</button></div></section>
+
+
+<!-- ============ MISSIONS / CAREER / YARD / LEADERBOARD ============ -->
+<style>
+.feature-screen{background:linear-gradient(135deg,rgba(8,16,30,.96),rgba(20,42,76,.96));overflow:auto}
+.feature-wrap{max-width:1280px;margin:0 auto;padding:24px clamp(16px,3vw,40px) 48px}
+.feature-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:10px 0 20px}
+.feature-head h1{font:700 clamp(34px,5vw,52px)/1 "Barlow Condensed",sans-serif;margin:0}
+.feature-head p{color:var(--steel);margin:6px 0 0;max-width:680px}
+.feature-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.mission-card{display:flex;flex-direction:column;align-items:stretch;gap:9px;text-align:left;padding:16px;background:rgba(27,53,92,.86);border:1px solid var(--line);border-radius:8px;min-height:190px;transition:transform .15s,border-color .15s}
+.mission-card:not(:disabled):hover{transform:translateY(-2px);border-color:var(--yellow)}
+.mission-card.locked{opacity:.48;filter:saturate(.5)}
+.mission-card b{font:700 24px/1.05 "Barlow Condensed",sans-serif}
+.mission-card p{margin:0;color:#d3dce8;font-size:14px;flex:1}
+.mission-card small{color:var(--yellow);font-size:12px}
+.mission-art{background:linear-gradient(110deg,#1d4774,#294c55 55%,#82612a);border-radius:5px;padding:8px 11px;color:#fff;font:700 13px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.career-hero{display:flex;align-items:center;gap:18px;background:linear-gradient(120deg,#1b355c,#263f60);border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:16px}
+.career-seal{width:72px;height:72px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--yellow);color:var(--ink);font:800 26px "Barlow Condensed",sans-serif;border:4px solid #151b25;outline:2px solid var(--yellow)}
+.career-hero h2{font:700 30px "Barlow Condensed";margin:0}.career-hero p{margin:3px 0;color:var(--steel)}
+.career-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.career-stat{background:rgba(12,26,48,.86);border:1px solid var(--line);border-radius:7px;padding:14px}
+.career-stat b{display:block;color:var(--yellow);font:700 28px "Barlow Condensed"}
+.career-stat small{color:var(--steel)}
+.career-row,.leader-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.career-row b{display:block}.career-row small{display:block;color:var(--steel)}
+.leader-row b{font:700 20px "Barlow Condensed";color:var(--yellow);min-width:34px}
+.leader-row span{flex:1}.leader-row strong{font:700 22px "Barlow Condensed"}
+.workshop{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);gap:18px;align-items:start}
+.workshop-panel{background:rgba(12,26,48,.9);border:1px solid var(--line);border-radius:9px;padding:20px}
+.workshop-panel h2{font:700 27px "Barlow Condensed";margin:0 0 8px}
+.workshop-panel p{color:var(--steel);margin:4px 0 14px}
+.range-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+input[type=range]{width:100%;accent-color:var(--yellow);margin:18px 0}
+.workshop-value{font:700 32px "Barlow Condensed";color:var(--yellow)}
+.feature-note{border-left:3px solid var(--yellow);padding:9px 12px;background:rgba(245,197,24,.08);color:#e7e9ed;font-size:13px}
+@media(max-width:760px){.feature-wrap{padding-top:14px}.feature-head{display:block}.career-hero{align-items:flex-start}.workshop{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr}}
+</style>
+<section id="missions" class="screen feature-screen">
+  <div class="feature-wrap">
+    <button class="back" data-go="home">Main menu</button>
+    <div class="feature-head"><div><h1>Mission board</h1><p>Eight skill-based driving challenges. Earn a bronze medal to unlock the next assignment; improve your score for silver and gold.</p></div><strong id="missionProgress" class="cond" style="color:var(--yellow)">0 / 8 medals</strong></div>
+    <div class="feature-grid" id="missionGrid"></div>
+  </div>
+</section>
+<section id="career" class="screen feature-screen">
+  <div class="feature-wrap">
+    <button class="back" data-go="home">Main menu</button>
+    <div class="feature-head"><div><h1>Driver career</h1><p>Your offline career record, experience, route distance and precision driving achievements.</p></div><button class="chip" id="careerRefresh">Refresh</button></div>
+    <div class="career-hero"><div class="career-seal">LP</div><div><h2 id="careerRank">Trainee</h2><p>Grade <span id="careerGrade">Trainee</span> · <span id="careerNext">1,800 XP to next rank</span></p></div></div>
+    <div class="career-stats">
+      <div class="career-stat"><b id="careerXp">0</b><small>Total experience</small></div>
+      <div class="career-stat"><b id="careerTrips">0</b><small>Completed journeys</small></div>
+      <div class="career-stat"><b id="careerKm">0 km</b><small>Distance driven</small></div>
+      <div class="career-stat"><b id="careerStops">0</b><small>Perfect stops</small></div>
+      <div class="career-stat"><b id="careerMedals">0 / 8</b><small>Mission medals</small></div>
+    </div>
+    <div class="workshop-panel"><h2>Recent journeys</h2><div id="careerRecent"></div></div>
+  </div>
+</section>
+<section id="yard" class="screen feature-screen">
+  <div class="feature-wrap">
+    <button class="back" data-go="home">Main menu</button>
+    <div class="feature-head"><div><h1>Train workshop</h1><p>Set up a custom rake for your next trip. The consist changes train length, acceleration and braking in the simulation.</p></div></div>
+    <div class="workshop">
+      <div class="workshop-panel">
+        <h2 id="yardTrainName">Selected train</h2><p id="yardTrainInfo"></p>
+        <div class="range-row"><label for="coachCount">Coaches / wagons</label><strong id="coachValue" class="workshop-value">10 coaches</strong></div>
+        <input id="coachCount" type="range" min="3" max="20" step="1" value="10">
+        <p id="yardCoachNote"></p>
+        <button class="bigbtn" id="yardApply">Save this rake</button>
+        <p id="yardSaved" aria-live="polite"></p>
+      </div>
+      <div class="workshop-panel">
+        <h2>Consist rules</h2>
+        <p>Choose a locomotive in Train Shed first, then set the number of coaches or freight wagons here.</p>
+        <div class="feature-note">Longer consists add weight: acceleration and braking strength are scaled down. Mountain-gauge trains are limited to eight coaches in this workshop.</div>
+        <button class="ghost" data-go="shed" style="margin-top:14px">Choose locomotive</button>
+        <button class="ghost" data-go="plan" style="margin-top:10px">Plan a journey</button>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="leaderboard" class="screen feature-screen">
+  <div class="feature-wrap">
+    <button class="back" data-go="home">Main menu</button>
+    <div class="feature-head"><div><h1>Local leaderboard</h1><p>Top ten scores saved on this device. Online global rankings are not enabled yet.</p></div><button class="chip" id="leaderRefresh">Refresh</button></div>
+    <div class="workshop-panel" id="leaderRows"></div>
+  </div>
+</section>
 
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="./main.js"></script>
