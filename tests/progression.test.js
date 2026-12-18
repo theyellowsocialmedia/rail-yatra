@@ -90,11 +90,15 @@ test('custom consist clamps coach counts and applies a heavier-rake performance 
   const base = { cars: 8, acc: 0.8, brake: 1, gauge: 'broad' };
   const short = buildConsistProfile(base, 4);
   const long = buildConsistProfile(base, 18);
+  const doubleHeading = buildConsistProfile(base, 8, 2);
   assert.equal(short.coachCount, 4);
   assert.equal(long.coachCount, 18);
   assert.ok(short.acc > long.acc);
   assert.ok(short.brake > long.brake);
-  assert.equal(buildConsistProfile({ ...base, gauge: 'narrow' }, 20).coachCount, 8);
+  assert.equal(doubleHeading.engineCount, 2);
+  assert.ok(doubleHeading.acc > buildConsistProfile(base, 8, 1).acc);
+  assert.equal(buildConsistProfile({ ...base, gauge: 'narrow' }, 20, 2).coachCount, 8);
+  assert.equal(buildConsistProfile({ ...base, loco: 'emu' }, 8, 2).engineCount, 1);
 });
 
 test('new screens and controls are present and reachable from the home menu', () => {
